@@ -223,6 +223,64 @@ fn keys_move_the_divider_only_after_the_compare_is_pressed() {
     assert_eq!(ui.state, 0.0);
 }
 
+#[derive(Debug)]
+struct Screen {
+    divider: f32,
+    mode: Mode,
+}
+
+/// The compare with a text input after it, so Tab has somewhere to go.
+fn beside_view(screen: &Screen) -> Element<'_, Message> {
+    iced::widget::column![
+        iced::widget::container(
+            image_compare::image_compare(picture(), picture())
+                .mode(screen.mode)
+                .divider(screen.divider)
+                .on_divider(Message::Divider),
+        )
+        .width(400),
+        iced::widget::text_input("", "").on_input(|_| Message::Hovered(None)),
+    ]
+    .into()
+}
+
+fn beside_update(screen: &mut Screen, message: Message) {
+    apply(&mut screen.divider, message);
+}
+
+fn beside() -> support::Harness<Screen, Message> {
+    let screen = Screen {
+        divider: 0.5,
+        mode: Mode::Slider,
+    };
+    support::Harness::new(screen, beside_view, beside_update)
+}
+
+#[test]
+fn tab_away_after_a_press_hands_the_keys_back() {
+    use iced::keyboard::{Key, key::Named};
+
+    let mut ui = beside();
+    ui.click(Point::new(50.0, 100.0));
+    ui.focus_next();
+    ui.focus_next();
+    ui.tap(Key::Named(Named::End));
+    assert_eq!(ui.state.divider, 0.5, "the text input has the keys now");
+}
+
+#[test]
+fn leaving_slider_mode_while_focused_gives_up_the_focus() {
+    use iced::keyboard::{Key, key::Named};
+
+    let mut ui = beside();
+    ui.focus_next();
+    ui.state.mode = Mode::SideBySide;
+    ui.focus_next();
+    ui.state.mode = Mode::Slider;
+    ui.tap(Key::Named(Named::End));
+    assert_eq!(ui.state.divider, 0.5, "only the text input is focused");
+}
+
 #[cfg(feature = "icedwright")]
 #[path = "support/semantic.rs"]
 mod semantic;

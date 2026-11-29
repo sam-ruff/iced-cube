@@ -432,18 +432,24 @@ struct State {
     hovered: bool,
     finger: Option<touch::Finger>,
     last: Option<usize>,
-    focus: focus::State,
-    /// The last press landed on the timeline, so its keys apply.
-    active: bool,
+    keys: focus::Scope,
 }
 
 impl<Message> Timeline<'_, Message> {
+    /// Whether it takes keyboard focus and keys, and reacts to the pointer.
+    fn is_focusable(&self) -> bool {
+        self.on_select.is_some() && !self.steps.is_empty()
+    }
+
+    /// Sends the step under `x` when it differs from the last one sent. A
+    /// press starts from the current step, so a drag that comes back to it
+    /// within one batch of events still sends it.
     fn select(&self, state: &mut State, x: f32, track: Rectangle, shell: &mut Shell<'_, Message>) {
         let Some(on_select) = &self.on_select else {
             return;
         };
         let index = index_at(x - track.x, track.width, self.steps.len());
-        if state.last != Some(index) && index != self.current {
+        if state.last != Some(index) {
             shell.publish(on_select(index));
         }
         state.last = Some(index);
@@ -563,7 +569,7 @@ impl<Message> Widget<Message, Theme, Renderer> for Timeline<'_, Message> {
             style.rail,
             radius::FULL,
         );
-        if state.focus.is_focused() {
+        if state.keys.is_focused() && self.is_focusable() {
             focus::draw_ring(renderer, theme, focus_target(track), radius::FULL);
         }
 
@@ -683,10 +689,13 @@ impl<Message> Widget<Message, Theme, Renderer> for Timeline<'_, Message> {
         shell: &mut Shell<'_, Message>,
         _viewport: &Rectangle,
     ) {
-        if self.on_select.is_none() || self.steps.is_empty() {
+        let state = tree.state.downcast_mut::<State>();
+        if !self.is_focusable() {
+            if state.keys.release() {
+                shell.request_redraw();
+            }
             return;
         }
-        let state = tree.state.downcast_mut::<State>();
         let bounds = layout.bounds();
         let track = track_bounds(bounds, self.labels());
         // Presses on the lane labels pick nothing.
@@ -695,37 +704,30 @@ impl<Message> Widget<Message, Theme, Renderer> for Timeline<'_, Message> {
             width: track.width + PLAYHEAD_RADIUS * 2.0,
             ..bounds
         };
-        let before = (
-            state.dragging,
-            state.hovered,
-            state.focus.is_focused(),
-            state.active,
-        );
+        let before = (state.dragging, state.hovered);
         state.hovered = cursor.is_over(bounds);
-        let _ = state.focus.update(event);
+        let keyed = state.keys.update(event, cursor, pressable);
         match event {
             Event::Mouse(mouse::Event::ButtonPressed(button)) => {
                 let position = cursor.position_over(pressable);
-                state.active = position.is_some();
                 if let (mouse::Button::Left, Some(position)) = (button, position) {
                     state.dragging = true;
-                    state.last = None;
+                    state.last = Some(self.current);
                     self.select(state, position.x, track, shell);
                     shell.capture_event();
                 }
             }
             Event::Touch(touch::Event::FingerPressed { id, position }) => {
-                state.active = pressable.contains(*position);
-                if state.active && !state.dragging {
+                if pressable.contains(*position) && !state.dragging {
                     state.dragging = true;
                     state.finger = Some(*id);
-                    state.last = None;
+                    state.last = Some(self.current);
                     self.select(state, position.x, track, shell);
                     shell.capture_event();
                 }
             }
             Event::Keyboard(keyboard::Event::KeyPressed { key, modifiers, .. })
-                if state.active || state.focus.is_focused() =>
+                if state.keys.has_keys() && !shell.is_event_captured() =>
             {
                 if let Some(action) = self.keymap.resolve(key, *modifiers) {
                     let next = action.apply(self.current, self.steps.len());
@@ -765,13 +767,7 @@ impl<Message> Widget<Message, Theme, Renderer> for Timeline<'_, Message> {
             }
             _ => {}
         }
-        let after = (
-            state.dragging,
-            state.hovered,
-            state.focus.is_focused(),
-            state.active,
-        );
-        if after != before {
+        if keyed || (state.dragging, state.hovered) != before {
             shell.request_redraw();
         }
     }
@@ -804,11 +800,11 @@ impl<Message> Widget<Message, Theme, Renderer> for Timeline<'_, Message> {
         operation: &mut dyn iced::advanced::widget::Operation,
     ) {
         let target = focus_target(track_bounds(layout.bounds(), self.labels()));
-        let enabled = self.on_select.is_some();
         #[cfg(feature = "icedwright")]
         {
             use icedwright_probe::{Annotation, report, role};
 
+            let enabled = self.on_select.is_some();
             let last = self.steps.len().saturating_sub(1) as f64;
             report(operation, target, || {
                 let annotation = Annotation::new()
@@ -825,9 +821,11 @@ impl<Message> Widget<Message, Theme, Renderer> for Timeline<'_, Message> {
         }
         // Reported after the annotation, at the same bounds, so a recorder
         // merges the two into one node.
-        if enabled && !self.steps.is_empty() {
-            let state = tree.state.downcast_mut::<State>();
-            focus::report(operation, None, target, &mut state.focus);
+        let state = tree.state.downcast_mut::<State>();
+        if self.is_focusable() {
+            focus::report(operation, None, target, &mut state.keys);
+        } else {
+            let _ = state.keys.release();
         }
     }
 }
