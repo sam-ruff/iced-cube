@@ -1025,6 +1025,11 @@ crate::stories! {
         description: "The entry form's parts placed by the app in two headed columns, with the location left out and a field of the app's own among them. Below the breakpoint the columns stack.",
         file: "calendar/form.rs", height: 480, edge: true,
     }
+    CalendarViewing => calendar::viewing {
+        id: "calendar/viewing", component: "calendar", title: "Viewing an entry",
+        description: "An entry from a calendar the user cannot change, opened in a dialog with the entry form set to read-only: the same parts and names as when editing, shown as plain text rather than greyed-out controls. Open the other entry with a double click.",
+        file: "calendar/viewing.rs", height: 480, edge: true,
+    }
     CalendarReadOnly => calendar::read_only {
         id: "calendar/read-only", component: "calendar", title: "Read-only, with your own controls",
         description: "A calendar that takes no changes by pointer or keyboard: days and entries can be selected and views switched, but nothing is created, dragged or removed from it. The field and buttons above are the app's own, and add to and remove from the same calendar.",

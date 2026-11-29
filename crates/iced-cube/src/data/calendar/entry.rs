@@ -269,6 +269,12 @@ impl Entry {
         self
     }
 
+    /// Sets or clears the repeat, for the entry form.
+    pub(super) fn repeating(mut self, repeat: Option<Repeat>) -> Self {
+        self.repeat = repeat;
+        self
+    }
+
     /// Replaces the title.
     pub fn titled(mut self, title: impl Into<String>) -> Self {
         self.title = title.into();

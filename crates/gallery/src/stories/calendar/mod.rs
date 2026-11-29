@@ -12,5 +12,6 @@ pub mod repeating;
 pub mod status;
 pub mod themed;
 pub mod triggers;
+pub mod viewing;
 pub mod week;
 pub mod year;
