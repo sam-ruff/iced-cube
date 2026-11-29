@@ -4,12 +4,48 @@ use iced::widget::button::Status;
 use iced::widget::{button, container};
 use iced::{Background, Border, Color, Shadow};
 
-use super::entry::{Emphasis, Tone};
-use crate::theme::{Tokens, fade, mix, on, radius};
+use super::entry::{Emphasis, Paint, Tone};
+use crate::theme::{Tokens, contrast, fade, mix, on, radius, readable};
 
 /// The colour a [`Tone`] stands for.
 pub fn tone(tokens: &Tokens, tone: Tone) -> Color {
     tone.colour(tokens)
+}
+
+/// The contrast a colour of the app's own keeps against the background, so
+/// its stripe, outline and dots never vanish into the page. It is low on
+/// purpose: a pale calendar colour keeps its hue, and only one too close
+/// to the page to see, such as white on white, is moved.
+pub const MARK_CONTRAST: f32 = 1.5;
+
+/// The colour a [`Paint`] stands for: its tone's, or its own made opaque
+/// and, where it is too close to the background to see, moved just far
+/// enough towards the foreground to reach [`MARK_CONTRAST`].
+pub fn paint(tokens: &Tokens, paint: impl Into<Paint>) -> Color {
+    match paint.into() {
+        Paint::Tone(entry_tone) => tone(tokens, entry_tone),
+        Paint::Colour(colour) => visible(Color { a: 1.0, ..colour }, tokens.background),
+    }
+}
+
+/// `colour`, moved towards near-black or near-white, whichever stands out
+/// from `background`, until it reaches [`MARK_CONTRAST`].
+fn visible(colour: Color, background: Color) -> Color {
+    let towards = on(background);
+    (0..=20)
+        .map(|step| mix(colour, towards, step as f32 / 20.0))
+        .find(|candidate| contrast(*candidate, background) >= MARK_CONTRAST)
+        .unwrap_or(towards)
+}
+
+/// `text` for drawing on `background` in an entry painted `with`. The
+/// theme's tones already read on their washes, so only a colour of the
+/// app's own moves the text towards whatever reads.
+fn legible(with: Paint, text: Color, background: Color) -> Color {
+    match with {
+        Paint::Tone(_) => text,
+        Paint::Colour(_) => readable(text, background),
+    }
 }
 
 /// The colours of an entry, as a bar in the month or a block in the day.
@@ -21,11 +57,12 @@ pub struct Chip {
     pub stripe: Color,
 }
 
-/// An entry is a wash of its tone with a solid stripe, deeper under the
-/// pointer. The selected entry is filled with the tone. A disabled entry
+/// An entry is a wash of its paint with a solid stripe, deeper under the
+/// pointer. The selected entry is filled with the paint. A disabled entry
 /// looks like one at rest.
-pub fn chip(tokens: &Tokens, entry_tone: Tone, selected: bool, status: Status) -> Chip {
-    let colour = tone(tokens, entry_tone);
+pub fn chip(tokens: &Tokens, with: impl Into<Paint>, selected: bool, status: Status) -> Chip {
+    let with = with.into();
+    let colour = paint(tokens, with);
     if selected {
         return Chip {
             background: colour,
@@ -40,9 +77,10 @@ pub fn chip(tokens: &Tokens, entry_tone: Tone, selected: bool, status: Status) -
     };
     // A calendar without a handler is read-only, not unavailable, so its
     // entries keep their full colour.
+    let background = mix(tokens.background, colour, wash);
     Chip {
-        background: mix(tokens.background, colour, wash),
-        foreground: tokens.foreground,
+        background,
+        foreground: legible(with, tokens.foreground, background),
         stripe: colour,
     }
 }
@@ -85,13 +123,14 @@ pub struct Marked {
 }
 
 /// An entry's colours for its look. Solid is [`chip`]. Outlined has a
-/// border in its tone over the page, Struck and Faded take muted text,
-/// Hatched lays stripes of its tone over the wash, and a preview is a
+/// border in its paint over the page, Struck and Faded take muted text,
+/// Hatched lays stripes of its paint over the wash, and a preview is a
 /// faint outline of the primary colour. The selected entry is filled
-/// with its tone whatever its emphasis, keeping any strike.
-pub fn marked(tokens: &Tokens, entry_tone: Tone, look: Look, status: Status) -> Marked {
-    let colour = tone(tokens, entry_tone);
-    let solid = chip(tokens, entry_tone, look.selected, status);
+/// with its paint whatever its emphasis, keeping any strike.
+pub fn marked(tokens: &Tokens, with: impl Into<Paint>, look: Look, status: Status) -> Marked {
+    let with = with.into();
+    let colour = paint(tokens, with);
+    let solid = chip(tokens, with, look.selected, status);
     let mut marked = Marked {
         chip: solid,
         border: Color::TRANSPARENT,
@@ -126,15 +165,17 @@ pub fn marked(tokens: &Tokens, entry_tone: Tone, look: Look, status: Status) -> 
             } else {
                 tokens.background
             };
+            marked.chip.foreground = legible(with, tokens.foreground, marked.chip.background);
             marked.border = colour;
         }
         Emphasis::Struck => {
-            marked.chip.foreground = tokens.muted_foreground;
-            marked.strike = Some(tokens.muted_foreground);
+            let muted = legible(with, tokens.muted_foreground, marked.chip.background);
+            marked.chip.foreground = muted;
+            marked.strike = Some(muted);
         }
         Emphasis::Faded => {
             marked.chip.background = mix(tokens.background, solid.background, 0.5);
-            marked.chip.foreground = tokens.muted_foreground;
+            marked.chip.foreground = legible(with, tokens.muted_foreground, marked.chip.background);
             marked.chip.stripe = mix(tokens.background, colour, 0.5);
         }
         Emphasis::Hatched => marked.hatch = Some(fade(colour, HATCH_ALPHA)),
@@ -145,11 +186,11 @@ pub fn marked(tokens: &Tokens, entry_tone: Tone, look: Look, status: Status) -> 
 /// The button style of an entry drawn with [`marked`] colours.
 pub fn marked_button(
     tokens: &Tokens,
-    entry_tone: Tone,
+    with: impl Into<Paint>,
     look: Look,
     status: Status,
 ) -> button::Style {
-    let marked = marked(tokens, entry_tone, look, status);
+    let marked = marked(tokens, with, look, status);
     button::Style {
         background: Some(Background::Color(marked.chip.background)),
         text_color: marked.chip.foreground,
@@ -170,11 +211,11 @@ pub fn marked_button(
 /// The button style of an entry drawn with [`chip`] colours.
 pub fn chip_button(
     tokens: &Tokens,
-    entry_tone: Tone,
+    with: impl Into<Paint>,
     selected: bool,
     status: Status,
 ) -> button::Style {
-    let chip = chip(tokens, entry_tone, selected, status);
+    let chip = chip(tokens, with, selected, status);
     button::Style {
         background: Some(Background::Color(chip.background)),
         text_color: chip.foreground,
@@ -312,15 +353,15 @@ pub fn frame(tokens: &Tokens) -> container::Style {
 }
 
 /// A timed entry in the month, which is text beside a dot: no fill at
-/// rest, the accent under the pointer and the tone when selected.
+/// rest, the accent under the pointer and the paint when selected.
 pub fn entry_line(
     tokens: &Tokens,
-    entry_tone: Tone,
+    with: impl Into<Paint>,
     selected: bool,
     status: Status,
 ) -> button::Style {
     if selected {
-        return chip_button(tokens, entry_tone, true, status);
+        return chip_button(tokens, with, true, status);
     }
     let background = match status {
         Status::Hovered | Status::Pressed => Some(tokens.accent),
@@ -341,11 +382,16 @@ pub fn entry_line(
 /// A timed entry in the month with its look: [`entry_line`] at rest,
 /// with the text muted when struck, faded or a preview, a faint wash
 /// behind a hatched one, and the [`marked`] fill when selected.
-pub fn marked_line(tokens: &Tokens, entry_tone: Tone, look: Look, status: Status) -> button::Style {
+pub fn marked_line(
+    tokens: &Tokens,
+    with: impl Into<Paint>,
+    look: Look,
+    status: Status,
+) -> button::Style {
     if look.selected {
-        return marked_button(tokens, entry_tone, look, status);
+        return marked_button(tokens, with, look, status);
     }
-    let mut style = entry_line(tokens, entry_tone, false, status);
+    let mut style = entry_line(tokens, with, false, status);
     if look.preview {
         let colours = preview(tokens);
         style.background = Some(Background::Color(colours.background));
@@ -785,6 +831,153 @@ mod tests {
                 assert_eq!(marked.chip.foreground, tokens.muted_foreground);
                 assert!(!pending.hatched());
             }
+        }
+    }
+
+    /// Colours an app might give its calendars, from pale to deep.
+    fn calendar_colours() -> [Color; 8] {
+        use iced::color;
+        [
+            color!(0x7986cb),
+            color!(0x33b679),
+            color!(0x8e24aa),
+            color!(0xf6bf26),
+            color!(0x039be5),
+            color!(0xffffff),
+            color!(0x000000),
+            color!(0x616161),
+        ]
+    }
+
+    #[test]
+    fn a_tone_paints_as_it_always_has() {
+        for theme in [light(), dark()] {
+            let tokens = Tokens::of(&theme);
+            for entry_tone in Tone::ALL {
+                let painted = Paint::Tone(entry_tone);
+                assert_eq!(paint(&tokens, painted), tone(&tokens, entry_tone));
+                for emphasis in Emphasis::ALL {
+                    for status in [Status::Active, Status::Hovered, Status::Pressed] {
+                        assert_eq!(
+                            marked(&tokens, painted, look(emphasis), status),
+                            marked(&tokens, entry_tone, look(emphasis), status)
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_colour_of_its_own_is_drawn_opaque_instead_of_the_tone() {
+        let tokens = Tokens::of(&light());
+        let teal = Color::from_rgba8(0x0f, 0x76, 0x6e, 0.3);
+        let opaque = Color { a: 1.0, ..teal };
+        assert_eq!(paint(&tokens, teal), opaque);
+        let rest = chip(&tokens, teal, false, Status::Active);
+        assert_eq!(rest.stripe, opaque);
+        assert_eq!(rest.background, mix(tokens.background, opaque, 0.16));
+        assert_eq!(chip(&tokens, teal, true, Status::Active).background, opaque);
+    }
+
+    #[test]
+    fn text_on_a_colour_of_its_own_stays_readable() {
+        for theme in [light(), dark()] {
+            let tokens = Tokens::of(&theme);
+            for colour in calendar_colours() {
+                for emphasis in Emphasis::ALL {
+                    for selected in [false, true] {
+                        for status in [Status::Active, Status::Hovered, Status::Pressed] {
+                            let marked = marked(
+                                &tokens,
+                                colour,
+                                Look {
+                                    selected,
+                                    ..look(emphasis)
+                                },
+                                status,
+                            );
+                            let ratio = crate::theme::contrast(
+                                marked.chip.foreground,
+                                marked.chip.background,
+                            );
+                            assert!(
+                                ratio >= crate::theme::TEXT_CONTRAST,
+                                "{colour:?} {emphasis:?} selected {selected} {status:?}: {ratio}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn marks_in_a_colour_of_its_own_stay_visible_on_the_page() {
+        for theme in [light(), dark()] {
+            let tokens = Tokens::of(&theme);
+            for colour in calendar_colours() {
+                let drawn = paint(&tokens, colour);
+                let ratio = contrast(drawn, tokens.background);
+                assert!(ratio >= MARK_CONTRAST - 0.01, "{colour:?}: {ratio}");
+                let outlined = marked(&tokens, colour, look(Emphasis::Outlined), Status::Active);
+                assert_eq!(outlined.border, drawn);
+                assert_eq!(outlined.chip.stripe, drawn);
+                // A colour that already stands out is drawn as given.
+                if contrast(colour, tokens.background) >= MARK_CONTRAST {
+                    assert_eq!(drawn, colour);
+                }
+            }
+        }
+        let white = Color::WHITE;
+        assert_ne!(paint(&Tokens::of(&light()), white), white);
+        assert_eq!(paint(&Tokens::of(&dark()), white), white);
+    }
+
+    #[test]
+    fn a_colour_of_its_own_takes_every_emphasis() {
+        for theme in [light(), dark()] {
+            let tokens = Tokens::of(&theme);
+            let teal = Color::from_rgb8(0x0f, 0x76, 0x6e);
+            let at = |emphasis, status| marked(&tokens, teal, look(emphasis), status);
+
+            let solid = at(Emphasis::Solid, Status::Active);
+            let hovered = at(Emphasis::Solid, Status::Hovered);
+            assert_eq!(solid.chip.stripe, teal);
+            assert_ne!(solid.chip.background, hovered.chip.background);
+
+            let outlined = at(Emphasis::Outlined, Status::Active);
+            assert_eq!(outlined.border, teal);
+            assert_eq!(outlined.chip.background, tokens.background);
+            assert_eq!(
+                at(Emphasis::Outlined, Status::Hovered).chip.background,
+                mix(tokens.background, teal, 0.12)
+            );
+
+            let faded = at(Emphasis::Faded, Status::Active);
+            assert_eq!(faded.chip.stripe, mix(tokens.background, teal, 0.5));
+            assert_eq!(
+                faded.chip.background,
+                mix(tokens.background, solid.chip.background, 0.5)
+            );
+
+            let hatched = at(Emphasis::Hatched, Status::Active);
+            assert_eq!(hatched.hatch, Some(fade(teal, HATCH_ALPHA)));
+
+            let struck = at(Emphasis::Struck, Status::Active);
+            assert_eq!(struck.strike, Some(struck.chip.foreground));
+
+            let selected = marked_button(
+                &tokens,
+                teal,
+                Look {
+                    selected: true,
+                    ..Look::default()
+                },
+                Status::Active,
+            );
+            assert_eq!(selected.background, Some(Background::Color(teal)));
+            assert_eq!(selected.text_color, on(teal));
         }
     }
 

@@ -270,6 +270,104 @@ fn a_locked_entry_cannot_be_dragged_in_the_month_or_the_week() {
     );
 }
 
+/// The week of the 23rd with the board meeting made `movable` and
+/// `removable` as given, and selected.
+fn board(view: View, movable: bool, removable: bool) -> State {
+    let mut state = state(view).with_cursor(day(23));
+    let board = Entry::new(EntryId(4), "Board", at(23, 10, 0), at(23, 11, 0))
+        .movable(movable)
+        .removable(removable);
+    let _ = state.update(Event::Insert(board));
+    let _ = state.update(Event::Press(Selection::Entry {
+        entry: EntryId(4),
+        start: at(23, 10, 0),
+    }));
+    state
+}
+
+/// Drags the board meeting to another day in the month, then to another
+/// time in the week, and returns what both drags sent.
+fn drag_board(state: &mut State) -> Vec<Event> {
+    let _ = state.update(Event::Show(View::Month));
+    let (mut sent, _) = drive(state, view, |ui| {
+        let from = centre_of(ui, entry_id(EntryId(4), at(23, 10, 0)));
+        let to = centre_of(ui, day_id(day(25)));
+        drag(ui, from, to);
+    });
+    let _ = state.update(Event::Show(View::Week));
+    let (week, _) = drive(state, view, |ui| {
+        let bounds = match ui.find(hours_id()) {
+            Ok(target) => target.bounds(),
+            Err(error) => panic!("{error:?}"),
+        };
+        let hour = bounds.height / 10.0;
+        let from = point_at(bounds, 7, 0, 10 * 60 + 15, 8, hour);
+        let to = point_at(bounds, 7, 2, 12 * 60 + 15, 8, hour);
+        drag(ui, from, to);
+    });
+    sent.extend(week);
+    events(&sent)
+}
+
+/// What pressing Delete does to the selection, through the default keymap.
+fn press_delete(state: &mut State) -> Option<Output> {
+    let action = iced_cube::data::calendar::default_keymap()
+        .resolve(&Key::Named(Named::Delete), keyboard::Modifiers::default())?;
+    let event = action.event(state)?;
+    state.update(event)
+}
+
+#[test]
+fn an_entry_that_cannot_move_is_not_dragged_but_can_be_deleted() {
+    let mut state = board(View::Month, false, true);
+    let sent = drag_board(&mut state);
+    assert!(
+        !sent
+            .iter()
+            .any(|event| matches!(event, Event::MoveDays { .. } | Event::Reschedule { .. })),
+        "{sent:?}"
+    );
+    assert_eq!(
+        when_of(&state, 4),
+        Some(When::timed(at(23, 10, 0), at(23, 11, 0)))
+    );
+
+    let _ = state.update(Event::Press(Selection::Entry {
+        entry: EntryId(4),
+        start: at(23, 10, 0),
+    }));
+    assert!(state.selected_entry().is_some());
+    assert!(matches!(press_delete(&mut state), Some(Output::Changed(_))));
+    assert_eq!(when_of(&state, 4), None);
+}
+
+#[test]
+fn an_entry_that_cannot_be_removed_is_dragged_but_not_deleted() {
+    let mut state = board(View::Month, true, false);
+    let sent = drag_board(&mut state);
+    assert!(
+        sent.iter()
+            .any(|event| matches!(event, Event::MoveDays { .. })),
+        "{sent:?}"
+    );
+    assert_ne!(
+        when_of(&state, 4),
+        Some(When::timed(at(23, 10, 0), at(23, 11, 0)))
+    );
+
+    let moved = state.entries().get(EntryId(4)).map(Entry::when);
+    if let Some(When::Timed { start, .. }) = moved {
+        let _ = state.update(Event::Press(Selection::Entry {
+            entry: EntryId(4),
+            start,
+        }));
+    }
+    assert!(state.selected_entry().is_some());
+    assert_eq!(press_delete(&mut state), None);
+    assert_eq!(state.update(Event::Delete(EntryId(4))), None);
+    assert_eq!(state.entries().get(EntryId(4)).map(Entry::when), moved);
+}
+
 #[test]
 fn the_point_helper_drives_a_drag_in_the_hours() {
     let mut state = state(View::Week);

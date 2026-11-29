@@ -11,7 +11,7 @@ imports: |
 keywords: [events, schedule, scheduler, reminders, alarm, agenda, month, week, date, appointment]
 related: [toast, data-table, dialog, scroll-area]
 hero: calendar/month
-stories: [calendar/month, calendar/week, calendar/agenda, calendar/year, calendar/create, calendar/confirm, calendar/status, calendar/form, calendar/read-only, calendar/repeating, calendar/themed, calendar/keyboard, calendar/reminders, calendar/missed, calendar/triggers]
+stories: [calendar/month, calendar/week, calendar/agenda, calendar/year, calendar/create, calendar/confirm, calendar/status, calendar/colours, calendar/form, calendar/viewing, calendar/read-only, calendar/repeating, calendar/themed, calendar/keyboard, calendar/reminders, calendar/missed, calendar/triggers]
 api:
   - name: "State::new(today) / State::at(now, entries)"
     description: "A calendar showing the month of today. The calendar never reads the clock, so today's date, or the current time for the now line, is passed in."
@@ -25,6 +25,10 @@ api:
     description: "A timed entry between two instants, or one covering whole days. Chain .tone(Tone), .tag(\"work\"), .repeat(Repeat), .location(\"Room 4\") and .notes(text), and read them back with location_of() and notes_of()."
   - name: ".icon(glyph) / .icon_label(text) / .emphasis(Emphasis) / .locked(bool)"
     description: "Marks an entry's status in every view: a small muted icon before its time or title, never cut off, with a tooltip; Solid, Outlined, Struck, Faded or Hatched; and a lock that stops the calendar's own drags and Delete key."
+  - name: ".movable(bool) / .removable(bool) / is_movable() / is_removable() / state.can_move(&entry) / state.can_remove(&entry)"
+    description: "Lets an entry be moved but not removed, or removed but not moved. Both are on by default, and locked turns both off. movable covers every drag, resize and Event::Reschedule or MoveDays; removable covers the Delete key and Event::Delete. The state's can_move and can_remove also take Allow into account."
+  - name: ".colour(Color) / colour_of() / paint_of()"
+    description: "Draws an entry in a colour of the app's own, such as its calendar's, instead of its Tone, in every view and theme. Its washes, outline, stripes and selected fill come from that colour the same way as from a tone. A colour too close to the page is moved until its marks show, and text on it towards whatever reads. paint_of() gives the Paint it is drawn in."
   - name: ".with_proposals(bool) / Output::Proposed / Event::Confirm / Event::Discard / state.pending()"
     description: "Makes drags and the Delete key ask first: the change comes back as Output::Proposed with before and after, is drawn where it would go, and applies only on Confirm (or Event::Insert of the proposed entry). Off by default."
   - name: ".with_activate_on_second_press(bool) / .with_double_click(duration) / Event::DoublePress(Selection)"
@@ -77,6 +81,10 @@ api:
     description: "Renders the form: title, all day, start and end date and time, how often it repeats and when that stops, colour, location and notes. on_submit is sent on Enter in the title or the location. .shortcuts(Shortcuts) sets the editing shortcuts of its text fields."
   - name: "form.update(editor::Event) / form.entry(new_id) / form.when() / form.repeat()"
     description: "Applies a change, and gives the entry, span or repeat rule the form describes. A changed entry keeps its id; a blank title is saved as \"(No title)\"."
+  - name: "editor(&form).read_only(true)"
+    description: "Shows the entry as plain, legible text, a name and a value per row, for an entry the user may look at but not change. Nothing can be pressed or typed into and no events are sent. Rows that would say nothing are left out."
+  - name: "editor::State::with_colour_label(name) / form.colour() / editor::Event::Colour(Option<Color>)"
+    description: "Names an entry's own colour in the colour menu and the read-only form (\"Custom\" otherwise), reads it, or sets or clears it. Picking a tone with editor::Event::Tone drops it."
   - name: "editor::notes_id()"
     description: "The id of the notes field, for focusing it."
   - name: "editor(&form).without(Part) / editor(&form).fields()"
@@ -140,7 +148,7 @@ Normally a drag or the Delete key changes the entries at once and reports `Outpu
 
 ## Status at a glance
 
-An entry can say how it stands without words in its title. `.emphasis(...)` draws it `Outlined` (tentative or unanswered), `Struck` (declined), `Faded` (cancelled) or `Hatched` (private or busy), and `.icon(glyph)` puts a small muted glyph before its time or title, which is never cut off, with `.icon_label(...)` as its tooltip. `.locked(true)` lets an entry be selected and opened while the calendar's own drags and Delete key leave it alone; the app can still change it.
+An entry can say how it stands without words in its title. `.emphasis(...)` draws it `Outlined` (tentative or unanswered), `Struck` (declined), `Faded` (cancelled) or `Hatched` (private or busy), and `.icon(glyph)` puts a small muted glyph before its time or title, which is never cut off, with `.icon_label(...)` as its tooltip. `.locked(true)` lets an entry be selected and opened while the calendar's own drags and Delete key leave it alone; the app can still change it. To keep only one of those, `.movable(false)` stops the drags and resizes but still lets the Delete key remove the entry, such as for an invitation whose time is the organiser's to change, and `.removable(false)` keeps the entry from being deleted while it can still be dragged. `state.can_move(&entry)` and `state.can_remove(&entry)` combine these with `Allow`, for an app that shows its own Delete or Move buttons.
 
 ## The entry form
 
@@ -171,6 +179,12 @@ The form is as tall as its fields and grows when a repeat is chosen. A [dialog](
 
 To lay the form out differently, `.without(Part::Location)` leaves a part out, and `.fields()` gives every part as its own element, so an app can put them in headed columns among fields of its own, as the "Laying out the form" example does. An app can also draw the whole form itself from `editor::State` and send its `editor::Event`s: `notes_content()`, `picker_month()`, `interval_text()` and `count_text()` give what such a view needs, and `editor::month_grid` draws the month to pick from.
 
+For an entry the user may open but not change, such as one from a calendar shared with them, `.read_only(true)` shows it as plain text in the theme's ordinary colours rather than as greyed-out controls, each row a name and a value lined up in one column: the title, when it happens ("Fri 19 Jun 2026, 11:00 to 12:30"), how it repeats ("Every 2 weeks, 6 times"), its colour, where it is and its notes. Rows that would say nothing, such as an end on the same day or a blank location, are left out. A form without `.on_event` still renders every control disabled, as before. The "Viewing an entry" example opens a read-only form in a dialog with only a Close button, over a calendar made with `State::read_only()`.
+
+An entry with a colour of its own lists it first in the colour menu as "Custom", or by the name given with `editor::State::with_colour_label`, such as the name of its calendar. It stays in the menu after a tone is picked, so the choice can be undone.
+
+Saving with `form.entry(..)` keeps what the form does not show from the entry it opened with: its tag, icon, emphasis, and whether it is locked, movable or removable. For an entry that cannot be moved, show the form read-only, or leave out its `Part::Starts` and `Part::Ends`, so its times are not offered for editing.
+
 The form is optional. An app that wants different fields builds its own and sends `Event::Insert`.
 
 ## Read-only calendars and your own controls
@@ -196,6 +210,8 @@ Triggers tell the app when an entry is created, due, almost due or over. They ar
 The calendar has no colours of its own. Surfaces, lines, text, today's pill, the selection ring and the now line come from the theme's tokens, so it follows the light and dark themes and any palette built with `theme::Config`, like every other component; see [Theming](../../theming/).
 
 An entry's `Tone` names a token, not a colour: `Primary`, `Neutral` (the muted text colour), `Success`, `Warning` and `Destructive`. An entry is drawn as a wash of that colour over the background, and filled with it when selected. With the default palettes the primary is near black or near white, so `Primary` and `Neutral` look alike; give the theme a coloured primary, as the "Custom theme" example does, to tell them apart. For finer control, the functions in `calendar::style` return each part's colours from a `Tokens` value.
+
+Where the colour is the app's data rather than the theme's, such as the colour a person gave each of their calendars, `.colour(color)` draws the entry in it instead of its tone, as the "Colours of your own" example does. Every view and emphasis derives its wash, outline, stripes and selected fill from that colour exactly as it would from a tone, so the entries still look at home in light and dark. The colour is always drawn opaque. A colour too close to the page to see, such as white on the light theme, is moved just far enough towards the foreground that its stripe, outline and dots stand out, while paler colours that can still be seen keep their hue, and text on it is moved towards black or white until it reads. The entry form lists such a colour as "Custom", or by a name the app gives it.
 
 ## Narrow screens
 

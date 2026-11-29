@@ -16,7 +16,7 @@ use jiff::Timestamp;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
 
-use super::entry::{Change, Emphasis, Entry, EntryId, Occurrence, Tone, When};
+use super::entry::{Change, Emphasis, Entry, EntryId, Occurrence, Paint, When};
 use super::gesture::Pressable;
 use super::layout::{Bar, Fitted};
 use super::state::{Event, Selection, State};
@@ -261,13 +261,13 @@ impl<Message, C: Fn(&Theme) -> Option<Color>> Widget<Message, Theme, Renderer> f
 /// the theme as it draws.
 pub(super) fn marked<'a, Message: 'a>(
     label: Element<'a, Message>,
-    tone: Tone,
+    paint: Paint,
     look: style::Look,
 ) -> Element<'a, Message> {
     if !look.hatched() && !look.struck() {
         return label;
     }
-    let marks = move |theme: &Theme| style::marked(&Tokens::of(theme), tone, look, Status::Active);
+    let marks = move |theme: &Theme| style::marked(&Tokens::of(theme), paint, look, Status::Active);
     let mut layers = stack![];
     if look.hatched() {
         layers = layers.push(Element::new(Hatch {
@@ -310,18 +310,18 @@ pub(super) fn look_of(state: &State, entry: &Entry, selected: bool) -> style::Lo
 }
 
 /// An entry's icon at `size`: muted, or in the entry's text colour when
-/// it is selected and filled with its tone, with its label as a tooltip.
+/// it is selected and filled with its paint, with its label as a tooltip.
 pub(super) fn entry_icon<'a, Message: 'a>(
     entry: &Entry,
     look: style::Look,
-    tone: Tone,
+    paint: Paint,
     size: f32,
 ) -> Option<Element<'a, Message>> {
     let glyph = entry.icon_of()?;
     let icon = themed(glyph, size, 1.0, move |theme: &Theme| {
         let tokens = Tokens::of(theme);
         if look.selected && !look.preview {
-            return style::marked(&tokens, tone, look, Status::Active)
+            return style::marked(&tokens, paint, look, Status::Active)
                 .chip
                 .foreground;
         }
@@ -377,16 +377,16 @@ pub(super) fn chip<'a, Message: Clone + 'a>(
     let Some(entry) = state.shown().get(bar.occurrence.entry) else {
         return Space::new().into();
     };
-    let tone = entry.tone_of();
+    let paint = entry.paint_of();
     let selection = selection_of(&bar.occurrence);
     let look = look_of(state, entry, state.is_selected(selection));
     let label = labelled(
-        entry_icon(entry, look, tone, text_size::XS),
+        entry_icon(entry, look, paint, text_size::XS),
         bar_label(entry.title(), bar, state.time_zone()),
         text_size::XS,
         CHIP_HEIGHT,
         move |theme| {
-            style::marked(&Tokens::of(theme), tone, look, Status::Active)
+            style::marked(&Tokens::of(theme), paint, look, Status::Active)
                 .chip
                 .foreground
         },
@@ -395,12 +395,12 @@ pub(super) fn chip<'a, Message: Clone + 'a>(
         .padding(Padding::from([0.0, 6.0]))
         .center_y(Length::Fill)
         .into();
-    let button = widget::button(marked(label, tone, look))
+    let button = widget::button(marked(label, paint, look))
         .width(Length::Fill)
         .height(Length::Fixed(CHIP_HEIGHT))
         .padding(0)
         .on_press_maybe(send(on_event, Event::Press(selection)))
-        .style(move |theme, status| style::marked_button(&Tokens::of(theme), tone, look, status));
+        .style(move |theme, status| style::marked_button(&Tokens::of(theme), paint, look, status));
     let chip: Element<'a, Message> = container(pressable(state, button, selection, on_event))
         .id(entry_id(bar.occurrence.entry, bar.occurrence.start))
         .width(Length::Fill)
@@ -426,34 +426,34 @@ pub(super) fn line<'a, Message: Clone + 'a>(
     let Some(entry) = state.shown().get(bar.occurrence.entry) else {
         return Space::new().into();
     };
-    let tone = entry.tone_of();
+    let paint = entry.paint_of();
     let selection = selection_of(&bar.occurrence);
     let look = look_of(state, entry, state.is_selected(selection));
     let label = labelled(
-        entry_icon(entry, look, tone, text_size::XS),
+        entry_icon(entry, look, paint, text_size::XS),
         bar_label(entry.title(), bar, state.time_zone()),
         text_size::XS,
         CHIP_HEIGHT,
-        move |theme| style::marked_line(&Tokens::of(theme), tone, look, Status::Active).text_color,
+        move |theme| style::marked_line(&Tokens::of(theme), paint, look, Status::Active).text_color,
     );
     let mut content = Row::new().spacing(4.0).align_y(Alignment::Center);
     if !look.selected {
         content = content.push(if look.emphasis == Emphasis::Outlined || look.preview {
-            ring(tone, 6.0)
+            ring(paint, 6.0)
         } else {
-            dot(tone, 6.0)
+            dot(paint, 6.0)
         });
     }
     let content = container(content.push(label))
         .padding(Padding::from([0.0, 4.0]))
         .center_y(Length::Fill)
         .into();
-    let button = widget::button(marked(content, tone, look))
+    let button = widget::button(marked(content, paint, look))
         .width(Length::Fill)
         .height(Length::Fixed(CHIP_HEIGHT))
         .padding(0)
         .on_press_maybe(send(on_event, Event::Press(selection)))
-        .style(move |theme, status| style::marked_line(&Tokens::of(theme), tone, look, status));
+        .style(move |theme, status| style::marked_line(&Tokens::of(theme), paint, look, status));
     let line: Element<'a, Message> = container(pressable(state, button, selection, on_event))
         .id(entry_id(bar.occurrence.entry, bar.occurrence.start))
         .width(Length::Fill)
@@ -463,14 +463,14 @@ pub(super) fn line<'a, Message: Clone + 'a>(
     line
 }
 
-/// A circle outlined in a tone.
-pub(super) fn ring<'a, Message: 'a>(tone: Tone, size: f32) -> Element<'a, Message> {
+/// A circle outlined in a paint.
+pub(super) fn ring<'a, Message: 'a>(paint: Paint, size: f32) -> Element<'a, Message> {
     container(Space::new())
         .width(Length::Fixed(size))
         .height(Length::Fixed(size))
         .style(move |theme: &Theme| container::Style {
             border: Border {
-                color: style::tone(&Tokens::of(theme), tone),
+                color: style::paint(&Tokens::of(theme), paint),
                 width: 1.5,
                 radius: radius::FULL.into(),
             },
@@ -558,7 +558,7 @@ pub(super) fn lanes<'a, Message: Clone + 'a>(
     rows
 }
 
-/// Up to three dots in the tones of a day's entries, for a month too
+/// Up to three dots in the paints of a day's entries, for a month too
 /// narrow for bars.
 pub(super) fn dots<'a, Message: 'a>(state: &State, occurrences: &[Occurrence]) -> Row<'a, Message> {
     let mut row = Row::new().spacing(3.0).align_y(Alignment::Center);
@@ -566,19 +566,18 @@ pub(super) fn dots<'a, Message: 'a>(state: &State, occurrences: &[Occurrence]) -
         let Some(entry) = state.shown().get(occurrence.entry) else {
             continue;
         };
-        let tone = entry.tone_of();
-        row = row.push(dot(tone, 5.0));
+        row = row.push(dot(entry.paint_of(), 5.0));
     }
     row
 }
 
-/// A filled circle in a tone.
-pub(super) fn dot<'a, Message: 'a>(tone: super::entry::Tone, size: f32) -> Element<'a, Message> {
+/// A filled circle in a paint.
+pub(super) fn dot<'a, Message: 'a>(paint: Paint, size: f32) -> Element<'a, Message> {
     container(Space::new())
         .width(Length::Fixed(size))
         .height(Length::Fixed(size))
         .style(move |theme: &Theme| container::Style {
-            background: Some(Background::Color(style::tone(&Tokens::of(theme), tone))),
+            background: Some(Background::Color(style::paint(&Tokens::of(theme), paint))),
             border: Border {
                 radius: radius::FULL.into(),
                 ..Border::default()
