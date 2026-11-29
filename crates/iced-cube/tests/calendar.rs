@@ -712,3 +712,83 @@ fn a_narrow_week_shows_one_day_under_a_strip_of_the_week() {
     assert!(fits(&mut ui, "Stand-up", PHONE.width), "the pressed day");
     assert!(!shows(&mut ui, "Design review"));
 }
+
+#[cfg(feature = "icedwright")]
+#[path = "support/semantic.rs"]
+mod semantic;
+
+#[cfg(feature = "icedwright")]
+#[test]
+fn every_view_reports_its_entries_as_buttons_in_a_calendar_region() {
+    for shown in [View::Week, View::Month, View::Agenda] {
+        let state = state(shown);
+        let tree = semantic::Recorder::default().tree(view(&state));
+        let Some(region) = tree
+            .iter()
+            .find(|node| node.role == icedwright_types::Role::Region)
+        else {
+            panic!("no calendar region in {shown:?}");
+        };
+        assert_eq!(region.name.as_deref(), Some("Calendar"), "{shown:?}");
+        let entries: Vec<_> = tree
+            .descendants(region.id)
+            .filter_map(|id| tree.get(id))
+            .filter(|node| node.kind.to_string() == "iced_cube::calendar")
+            .filter(|node| node.role == icedwright_types::Role::Button)
+            .filter_map(|node| node.name.clone())
+            .collect();
+        assert!(
+            entries.iter().any(|name| name == "Stand-up"),
+            "{shown:?}: {entries:?}"
+        );
+        let Some(review) = tree
+            .iter()
+            .find(|node| node.name.as_deref() == Some("Stand-up"))
+        else {
+            panic!("no entry in {shown:?}");
+        };
+        assert_eq!(
+            review.props.get("click-clock").map(String::as_str),
+            Some("probe"),
+            "{shown:?}"
+        );
+    }
+}
+
+#[test]
+fn entries_in_colours_of_their_own_draw_and_respond_in_every_view() {
+    let teal = iced::Color::from_rgb8(0x0f, 0x76, 0x6e);
+    let pale = iced::Color::from_rgb8(0xf6, 0xbf, 0x26);
+    let coloured = |view| {
+        let mut state = state(view);
+        for entry in state.entries().iter().cloned().collect::<Vec<_>>() {
+            let colour = if entry.id() == EntryId(3) { pale } else { teal };
+            let _ = state.update(Event::Insert(entry.colour(colour)));
+        }
+        state
+    };
+    let lunch = Selection::Entry {
+        entry: EntryId(3),
+        start: at(19, 12, 0),
+    };
+    for (shown, label) in [
+        (View::Month, "12:00 Lunch"),
+        (View::Week, "Lunch"),
+        (View::Day, "Lunch"),
+        (View::Agenda, "Lunch"),
+    ] {
+        let mut state = coloured(shown);
+        let (events, outputs) = drive(&mut state, DESKTOP, |ui| {
+            let _ = ui.click(label);
+        });
+        assert_eq!(events, vec![Event::Press(lunch)], "{shown:?}");
+        assert_eq!(outputs, vec![Output::Selected(Some(lunch))], "{shown:?}");
+        // Selected, it is filled with its colour and its title still shows.
+        let mut ui = Simulator::with_size(Settings::default(), DESKTOP, view(&state));
+        assert!(shows(&mut ui, label), "{shown:?}");
+    }
+
+    let state = coloured(View::Year);
+    let mut ui = Simulator::with_size(Settings::default(), DESKTOP, view(&state));
+    assert!(shows(&mut ui, "November"));
+}

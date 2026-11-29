@@ -1,5 +1,6 @@
 //! Calendar entries and the collection that holds them.
 
+use iced::Color;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp};
@@ -13,25 +14,48 @@ use crate::icon::Glyph;
 pub struct EntryId(pub u64);
 
 /// The colour of an entry, taken from the theme's tokens.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
-pub enum Tone {
-    #[default]
-    Primary,
-    Neutral,
-    Success,
-    Warning,
-    Destructive,
+pub use crate::theme::Tone;
+
+/// What an entry is drawn in: one of the theme's tones, or a colour the
+/// app chose for it, such as the colour of the calendar it belongs to.
+/// Every view derives the same washes, outlines and stripes from either.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Paint {
+    Tone(Tone),
+    /// Drawn opaque, whatever its alpha.
+    Colour(Color),
 }
 
-impl Tone {
-    pub const ALL: [Tone; 5] = [
-        Tone::Primary,
-        Tone::Neutral,
-        Tone::Success,
-        Tone::Warning,
-        Tone::Destructive,
-    ];
+impl Default for Paint {
+    fn default() -> Self {
+        Paint::Tone(Tone::default())
+    }
 }
+
+impl From<Tone> for Paint {
+    fn from(tone: Tone) -> Self {
+        Paint::Tone(tone)
+    }
+}
+
+impl From<Color> for Paint {
+    fn from(colour: Color) -> Self {
+        Paint::Colour(colour)
+    }
+}
+
+/// A colour compared by its bits, so an [`Entry`] holding one stays `Eq`.
+#[derive(Debug, Clone, Copy)]
+struct Custom(Color);
+
+impl PartialEq for Custom {
+    fn eq(&self, other: &Self) -> bool {
+        let bits = |colour: Color| [colour.r, colour.g, colour.b, colour.a].map(f32::to_bits);
+        bits(self.0) == bits(other.0)
+    }
+}
+
+impl Eq for Custom {}
 
 pub use super::rules::{When, add_days, date_of, instant, midnight, next_day};
 
@@ -76,6 +100,7 @@ pub struct Entry {
     title: String,
     when: When,
     tone: Tone,
+    colour: Option<Custom>,
     tag: Option<String>,
     repeat: Option<Repeat>,
     location: Option<String>,
@@ -84,6 +109,8 @@ pub struct Entry {
     marker: Option<Box<Marker>>,
     emphasis: Emphasis,
     locked: bool,
+    movable: bool,
+    removable: bool,
 }
 
 /// `text` without the space around it, or `None` when nothing is left.
@@ -113,6 +140,7 @@ impl Entry {
             title: title.into(),
             when,
             tone: Tone::default(),
+            colour: None,
             tag: None,
             repeat: None,
             location: None,
@@ -120,6 +148,8 @@ impl Entry {
             marker: None,
             emphasis: Emphasis::Solid,
             locked: false,
+            movable: true,
+            removable: true,
         }
     }
 
@@ -150,8 +180,30 @@ impl Entry {
     /// A locked entry can be selected and opened, but the calendar's own
     /// gestures and shortcuts never move, resize or remove it. The app
     /// can still change it with [`Event::Insert`](super::Event::Insert).
+    /// It is both not [`movable`](Entry::movable) and not
+    /// [`removable`](Entry::removable), whatever those are set to.
     pub fn locked(mut self, locked: bool) -> Self {
         self.locked = locked;
+        self
+    }
+
+    /// Whether the calendar's own drags and shortcuts may move or resize
+    /// the entry: dragging it in any view, its edges in the hours, and
+    /// [`Event::Reschedule`](super::Event::Reschedule) and
+    /// [`Event::MoveDays`](super::Event::MoveDays). On by default. Turning
+    /// it off leaves the entry removable, such as for an invitation that
+    /// can be deleted but not rescheduled.
+    pub fn movable(mut self, movable: bool) -> Self {
+        self.movable = movable;
+        self
+    }
+
+    /// Whether the calendar's Delete shortcut and
+    /// [`Event::Delete`](super::Event::Delete) may remove the entry. On by
+    /// default. Turning it off leaves the entry movable. The app can still
+    /// remove it with [`Event::Remove`](super::Event::Remove).
+    pub fn removable(mut self, removable: bool) -> Self {
+        self.removable = removable;
         self
     }
 
@@ -174,6 +226,17 @@ impl Entry {
         self
     }
 
+    /// A colour of the app's own, such as the colour of the calendar the
+    /// entry belongs to, drawn instead of its [`Tone`] in every view and
+    /// theme. Its alpha is ignored, a colour too close to the background
+    /// to see is moved until its marks show, and text on it is kept
+    /// readable; see [`style::paint`](super::style::paint). `None` goes
+    /// back to the tone.
+    pub fn colour(mut self, colour: impl Into<Option<Color>>) -> Self {
+        self.colour = colour.into().map(Custom);
+        self
+    }
+
     /// A label that triggers can be limited to, such as `"work"`. See
     /// [`Scope::Tagged`](super::schedule::Scope::Tagged).
     pub fn tag(mut self, tag: impl Into<String>) -> Self {
@@ -185,6 +248,12 @@ impl Entry {
     /// first.
     pub fn repeat(mut self, repeat: Repeat) -> Self {
         self.repeat = Some(repeat);
+        self
+    }
+
+    /// Sets or clears the repeat, for the entry form.
+    pub(super) fn repeating(mut self, repeat: Option<Repeat>) -> Self {
+        self.repeat = repeat;
         self
     }
 
@@ -218,6 +287,18 @@ impl Entry {
         self.tone
     }
 
+    /// The colour set with [`colour`](Entry::colour), if any.
+    pub fn colour_of(&self) -> Option<Color> {
+        self.colour.map(|custom| custom.0)
+    }
+
+    /// What the entry is drawn in: its colour when it has one, otherwise
+    /// its tone.
+    pub fn paint_of(&self) -> Paint {
+        self.colour_of()
+            .map_or(Paint::Tone(self.tone), Paint::Colour)
+    }
+
     pub fn tag_of(&self) -> Option<&str> {
         self.tag.as_deref()
     }
@@ -248,6 +329,18 @@ impl Entry {
 
     pub fn is_locked(&self) -> bool {
         self.locked
+    }
+
+    /// Whether the entry may be moved or resized: it is
+    /// [`movable`](Entry::movable) and not [`locked`](Entry::locked).
+    pub fn is_movable(&self) -> bool {
+        self.movable && !self.locked
+    }
+
+    /// Whether the entry may be removed: it is
+    /// [`removable`](Entry::removable) and not [`locked`](Entry::locked).
+    pub fn is_removable(&self) -> bool {
+        self.removable && !self.locked
     }
 }
 
@@ -645,6 +738,41 @@ mod tests {
         assert!(entry.is_locked());
         assert_eq!(entry.icon_label("").icon_label_of(), None);
         assert_eq!(Emphasis::ALL.len(), 5);
+    }
+
+    #[test]
+    fn moving_and_removing_default_on_and_a_lock_turns_both_off() {
+        let entry = meeting(1, 3, 9);
+        assert!(entry.is_movable() && entry.is_removable());
+        let fixed = entry.clone().movable(false);
+        assert!(!fixed.is_movable() && fixed.is_removable());
+        let kept = entry.clone().removable(false);
+        assert!(kept.is_movable() && !kept.is_removable());
+        let locked = entry.clone().locked(true);
+        assert!(!locked.is_movable() && !locked.is_removable());
+        assert_ne!(fixed, entry);
+        assert_ne!(kept, entry);
+        assert_eq!(fixed.movable(true), entry);
+    }
+
+    #[test]
+    fn a_colour_of_its_own_paints_the_entry_instead_of_its_tone() {
+        let teal = Color::from_rgb8(0x0f, 0x76, 0x6e);
+        let entry = meeting(1, 3, 9).tone(Tone::Success);
+        assert_eq!(entry.colour_of(), None);
+        assert_eq!(entry.paint_of(), Paint::Tone(Tone::Success));
+
+        let coloured = entry.clone().colour(teal);
+        assert_eq!(coloured.colour_of(), Some(teal));
+        assert_eq!(coloured.paint_of(), Paint::Colour(teal));
+        assert_eq!(coloured.tone_of(), Tone::Success);
+        assert_ne!(coloured, entry);
+        assert_eq!(coloured.clone(), coloured);
+        assert_eq!(coloured.colour(None), entry);
+
+        assert_eq!(Paint::default(), Paint::Tone(Tone::Primary));
+        assert_eq!(Paint::from(Tone::Warning), Paint::Tone(Tone::Warning));
+        assert_eq!(Paint::from(teal), Paint::Colour(teal));
     }
 
     #[test]

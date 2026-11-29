@@ -616,6 +616,7 @@ impl Example {
                 container(
                     tabs::tabs(&self.page)
                         .width(Length::Fill)
+                        .keymap(self.page_keymap().clone())
                         .on_event(Message::Tabs),
                 )
                 .padding(iced::Padding {
@@ -661,14 +662,18 @@ impl Example {
 
     fn settings_page(&self, narrow: bool, gutter: f32) -> Element<'_, Message> {
         iced_cube::scroll_area(
-            container(self.settings.view(narrow).map(Message::Settings))
-                .padding(iced::Padding {
-                    top: 16.0,
-                    bottom: gutter,
-                    right: gutter + if narrow { 0.0 } else { 12.0 },
-                    left: gutter,
-                })
-                .width(Length::Fill),
+            container(
+                self.settings
+                    .view(&self.keys.settings, narrow)
+                    .map(Message::Settings),
+            )
+            .padding(iced::Padding {
+                top: 16.0,
+                bottom: gutter,
+                right: gutter + if narrow { 0.0 } else { 12.0 },
+                left: gutter,
+            })
+            .width(Length::Fill),
         )
         .width(Length::Fill)
         .height(Length::Fill)

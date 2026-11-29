@@ -26,6 +26,7 @@ pub mod dropdown_menu;
 pub mod fab;
 pub mod formatting_toolbar;
 pub mod icon_button;
+pub mod image_compare;
 pub mod input;
 pub mod json_viewer;
 pub mod label;
@@ -55,6 +56,7 @@ pub mod tabs;
 pub mod tappable;
 pub mod textarea;
 pub mod theme;
+pub mod timeline;
 pub mod toast;
 pub mod toggle;
 pub mod toggle_group;
@@ -387,8 +389,8 @@ crate::stories! {
     }
     SliderKeyboard => slider::keyboard {
         id: "slider/keyboard", component: "slider", title: "Keyboard shortcuts",
-        description: "Arrow keys, Home and End through the default keymap, plus an added binding.",
-        file: "slider/keyboard.rs", height: 200, subscription: true,
+        description: "Once pressed or reached with Tab, arrow keys, Home and End move the value through the default keymap, plus an added binding.",
+        file: "slider/keyboard.rs", height: 200,
     }
     SliderDisabled => slider::disabled {
         id: "slider/disabled", component: "slider", title: "Disabled",
@@ -547,8 +549,8 @@ crate::stories! {
     }
     TabsKeyboard => tabs::keyboard {
         id: "tabs/keyboard", component: "tabs", title: "Keyboard shortcuts",
-        description: "Key presses resolve through the default keymap, skipping disabled tabs. In the browser, use the arrow keys, Home and End: browsers keep Ctrl+Tab for themselves.",
-        file: "tabs/keyboard.rs", height: 200, subscription: true,
+        description: "Once the tabs are pressed or reached with Tab, key presses resolve through the default keymap, skipping disabled tabs. In the browser, use the arrow keys, Home and End: browsers keep Ctrl+Tab for themselves.",
+        file: "tabs/keyboard.rs", height: 200,
     }
     BreadcrumbDefault => breadcrumb::default {
         id: "breadcrumb/default", component: "breadcrumb", title: "Default",
@@ -1007,8 +1009,13 @@ crate::stories! {
     }
     CalendarStatus => calendar::status {
         id: "calendar/status", component: "calendar", title: "Status at a glance",
-        description: "Entries marked by how they stand: an unanswered invitation outlined with a mail icon, a declined one struck through, private time hatched and locked, a cancelled one faded. Hover an icon for what it means. Locked entries open but never move.",
+        description: "Entries marked by how they stand: an unanswered invitation outlined with a mail icon, a declined one struck through, private time hatched and locked, a cancelled one faded. Hover an icon for what it means. Locked entries open but never move or go; the invitation cannot be dragged but Delete removes it.",
         file: "calendar/status.rs", height: 480,
+    }
+    CalendarColours => calendar::colours {
+        id: "calendar/colours", component: "calendar", title: "Colours of your own",
+        description: "Entries drawn in colours the app chose, such as the colour of each calendar they belong to, instead of the theme's tones. Washes, outlines, stripes and the selected fill all come from the one colour, in light and dark, and text on it stays readable.",
+        file: "calendar/colours.rs", height: 480,
     }
     CalendarConfirm => calendar::confirm {
         id: "calendar/confirm", component: "calendar", title: "Confirm before changing",
@@ -1019,6 +1026,11 @@ crate::stories! {
         id: "calendar/form", component: "calendar", title: "Laying out the form",
         description: "The entry form's parts placed by the app in two headed columns, with the location left out and a field of the app's own among them. Below the breakpoint the columns stack.",
         file: "calendar/form.rs", height: 480, edge: true,
+    }
+    CalendarViewing => calendar::viewing {
+        id: "calendar/viewing", component: "calendar", title: "Viewing an entry",
+        description: "An entry from a calendar the user cannot change, opened in a dialog with the entry form set to read-only: the same parts and names as when editing, shown as plain text rather than greyed-out controls. Open the other entry with a double click.",
+        file: "calendar/viewing.rs", height: 480, edge: true,
     }
     CalendarReadOnly => calendar::read_only {
         id: "calendar/read-only", component: "calendar", title: "Read-only, with your own controls",
@@ -1054,6 +1066,46 @@ crate::stories! {
         id: "calendar/triggers", component: "calendar", title: "Custom triggers",
         description: "Rules built from base parts: changes to entries, a reminder limited to a tag, one that repeats before a single entry, and one for when an entry ends. Each carries the app's own key.",
         file: "calendar/triggers.rs", height: 480,
+    }
+    TimelineDefault => timeline::default {
+        id: "timeline/default", component: "timeline", title: "Default",
+        description: "Steps coloured by outcome, with a playhead that follows a press or a drag.",
+        file: "timeline/default.rs", height: 160,
+    }
+    TimelineLanes => timeline::lanes {
+        id: "timeline/lanes", component: "timeline", title: "Lanes",
+        description: "Labelled lanes under the track show work that ran across several steps.",
+        file: "timeline/lanes.rs", height: 200,
+    }
+    TimelineKeyboard => timeline::keyboard {
+        id: "timeline/keyboard", component: "timeline", title: "Keyboard shortcuts",
+        description: "Once pressed or reached with Tab, arrow, Page, Home and End keys move through the steps, plus two added bindings.",
+        file: "timeline/keyboard.rs", height: 200,
+    }
+    TimelineDisabled => timeline::disabled {
+        id: "timeline/disabled", component: "timeline", title: "Disabled",
+        description: "A timeline without a message only shows progress.",
+        file: "timeline/disabled.rs", height: 160,
+    }
+    ImageCompareSlider => image_compare::slider {
+        id: "image-compare/slider", component: "image-compare", title: "Slider",
+        description: "The before image left of a divider that is dragged across the after image.",
+        file: "image_compare/slider.rs", height: 320,
+    }
+    ImageCompareModes => image_compare::modes {
+        id: "image-compare/modes", component: "image-compare", title: "Modes",
+        description: "Side by side, slider and overlay, with the overlay's opacity on a slider.",
+        file: "image_compare/modes.rs", height: 420,
+    }
+    ImageCompareOutlines => image_compare::outlines {
+        id: "image-compare/outlines", component: "image-compare", title: "Outlines and pointer",
+        description: "One image with outlined regions, reporting the pixel under the pointer and picking a region on a press.",
+        file: "image_compare/outlines.rs", height: 340,
+    }
+    ImageCompareKeyboard => image_compare::keyboard {
+        id: "image-compare/keyboard", component: "image-compare", title: "Keyboard shortcuts",
+        description: "Once pressed or reached with Tab, arrow, Home and End keys move the divider, plus two added bindings.",
+        file: "image_compare/keyboard.rs", height: 280,
     }
     ShowcaseSettings => showcase::settings {
         id: "showcase/settings", component: "showcase", title: "Preferences",

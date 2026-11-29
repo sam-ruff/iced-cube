@@ -202,7 +202,7 @@ fn rows<'a, Message: Clone + 'a>(
             selected: false,
             ..look_of(state, entry, false)
         };
-        let tone = entry.tone_of();
+        let paint = entry.paint_of();
         let time = text(span_label(occurrence, state.time_zone()))
             .size(text_size::XS)
             .wrapping(text::Wrapping::None)
@@ -210,12 +210,12 @@ fn rows<'a, Message: Clone + 'a>(
                 color: Some(Tokens::of(theme).muted_foreground),
             });
         let marker = if look.emphasis == Emphasis::Outlined || look.preview {
-            ring(tone, 8.0)
+            ring(paint, 8.0)
         } else {
-            dot(tone, 8.0)
+            dot(paint, 8.0)
         };
         let title = labelled(
-            entry_icon(entry, look, tone, text_size::SM),
+            entry_icon(entry, look, paint, text_size::SM),
             entry.title().to_owned(),
             text_size::SM,
             20.0,
@@ -228,7 +228,7 @@ fn rows<'a, Message: Clone + 'a>(
                 }
             },
         );
-        let title = container(marked(title, tone, look)).height(Length::Fixed(20.0));
+        let title = container(marked(title, paint, look)).height(Length::Fixed(20.0));
         let content = row![
             marker,
             container(time).width(Length::Fixed(TIME_WIDTH)),
@@ -251,11 +251,12 @@ fn rows<'a, Message: Clone + 'a>(
         if let Some(message) = send(on_event, Event::Press(selection)) {
             row = row.on_tap(message);
         }
-        rows = rows.push(
-            container(pressable(state, row, selection, on_event))
-                .id(entry_id(occurrence.entry, occurrence.start))
-                .width(Length::Fill),
-        );
+        let row = container(pressable(state, row, selection, on_event))
+            .id(entry_id(occurrence.entry, occurrence.start))
+            .width(Length::Fill);
+        #[cfg(feature = "icedwright")]
+        let row = super::parts::annotate_entry(row, state, entry, selected, on_event.is_some());
+        rows = rows.push(row);
     }
     rows
 }

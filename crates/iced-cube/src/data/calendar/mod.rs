@@ -111,7 +111,8 @@ use iced::widget::{self, column, container, responsive, row, text};
 use iced::{Alignment, Element, Length, Theme};
 
 pub use entry::{
-    Change, Changed, Draft, Emphasis, Entries, Entry, EntryId, Occurrence, Tone, When, instant,
+    Change, Changed, Draft, Emphasis, Entries, Entry, EntryId, Occurrence, Paint, Tone, When,
+    instant,
 };
 /// The date and time library the calendar's types come from, so an app
 /// can use the same version without depending on it directly.
@@ -321,7 +322,14 @@ impl<'a, Message: Clone + 'a> From<Calendar<'a, Message>> for Element<'a, Messag
         if header {
             content = content.push(self::header(state, on_event.clone(), leading, trailing));
         }
-        content.push(framed).into()
+        let content = content.push(framed);
+        #[cfg(feature = "icedwright")]
+        let content = icedwright_probe::semantic(content)
+            .role(icedwright_probe::role::Region)
+            .name("Calendar")
+            .description(state.title())
+            .component("iced_cube::calendar");
+        content.into()
     }
 }
 

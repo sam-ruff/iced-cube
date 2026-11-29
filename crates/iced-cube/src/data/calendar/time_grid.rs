@@ -16,7 +16,7 @@ use iced::{
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
 
-use super::entry::{Draft, Occurrence, Tone, When, add_days};
+use super::entry::{Draft, Occurrence, Paint, When, add_days};
 use super::gesture::{Click, click};
 use super::gesture::{DayDrag, DayGrid};
 use super::layout::{self as geometry, Block, DAY_MINUTES, Grid, instant_at, minute_on, snap};
@@ -32,7 +32,7 @@ use crate::icon::opaque;
 use crate::primitives::scroll_area;
 use crate::theme::{self, Tokens, mix, radius, space, text_size};
 use iced::advanced::svg::Renderer as _;
-use iced::time::{Duration, Instant};
+use iced::time::Duration;
 
 /// The step drags snap to, in minutes.
 pub const SNAP_MINUTES: u16 = 15;
@@ -548,10 +548,10 @@ fn block_label(block: &Block, week: bool, time_zone: &TimeZone) -> String {
 struct Placed {
     day: usize,
     block: Block,
-    tone: Tone,
+    paint: Paint,
     look: style::Look,
     /// Held and pressed, but never moved or resized.
-    locked: bool,
+    fixed: bool,
 }
 
 /// The hours of `days` with their timed entries.
@@ -590,14 +590,14 @@ fn hours<'a, Message: Clone + 'a>(
             let Some(entry) = state.shown().get(block.occurrence.entry) else {
                 continue;
             };
-            let tone = entry.tone_of();
+            let paint = entry.paint_of();
             let look = look_of(
                 state,
                 entry,
                 state.is_selected(selection_of(&block.occurrence)),
             );
             let colour = move |theme: &Theme| {
-                style::marked(&Tokens::of(theme), tone, look, Status::Active)
+                style::marked(&Tokens::of(theme), paint, look, Status::Active)
                     .chip
                     .foreground
             };
@@ -605,7 +605,7 @@ fn hours<'a, Message: Clone + 'a>(
                 .size(text_size::XS, LINE)
                 .font(theme::semibold())
                 .colour(colour);
-            let title: Element<'a, Message> = match entry_icon(entry, look, tone, text_size::XS) {
+            let title: Element<'a, Message> = match entry_icon(entry, look, paint, text_size::XS) {
                 Some(icon) => row![icon, title]
                     .spacing(3.0)
                     .align_y(Alignment::Center)
@@ -618,17 +618,24 @@ fn hours<'a, Message: Clone + 'a>(
                 let time = block_label(&block, days.len() > 1, time_zone);
                 lines = lines.push(ellipsis(time).size(11.0, LINE).colour(colour));
             }
-            children.push(
-                container(lines)
-                    .id(entry_id(block.occurrence.entry, block.occurrence.start))
-                    .into(),
+            let block_view: Element<'a, Message> = container(lines)
+                .id(entry_id(block.occurrence.entry, block.occurrence.start))
+                .into();
+            #[cfg(feature = "icedwright")]
+            let block_view = super::parts::annotate_entry(
+                block_view,
+                state,
+                entry,
+                look.selected,
+                on_event.is_some(),
             );
+            children.push(block_view);
             placed.push(Placed {
                 day,
                 block,
-                tone,
+                paint,
                 look,
-                locked: entry.is_locked() || look.preview,
+                fixed: !entry.is_movable() || look.preview,
             });
         }
     }
@@ -774,7 +781,7 @@ fn grab(placed: &[Placed], hit: Hit, first_minute: u16) -> Option<Grab> {
             day,
             anchor: minutes,
         }),
-        Hit::Block { index, .. } if placed.get(index)?.locked => Some(Grab::Hold { index }),
+        Hit::Block { index, .. } if placed.get(index)?.fixed => Some(Grab::Hold { index }),
         Hit::Block {
             index,
             edge: Some(edge),
@@ -958,7 +965,7 @@ struct Memory {
 impl Memory {
     /// Counts a press at `point`, and whether it completes a double one.
     fn count(&mut self, point: Point, interval: Duration) -> bool {
-        let click = click(self.click, point, Instant::now(), interval);
+        let click = click(self.click, point, crate::time::now(), interval);
         // A double press starts the count again.
         self.click = (click.count == 1).then_some(click);
         click.count == 2
@@ -1311,7 +1318,7 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for Hours<'_, Message> {
                 index,
                 edge: Some(_),
             } if self.allow.reschedule
-                && self.placed.get(index).is_some_and(|placed| !placed.locked) =>
+                && self.placed.get(index).is_some_and(|placed| !placed.fixed) =>
             {
                 mouse::Interaction::ResizingVertically
             }
@@ -1420,7 +1427,7 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for Hours<'_, Message> {
             } else {
                 Status::Active
             };
-            let marked = style::marked(&tokens, placed.tone, placed.look, status);
+            let marked = style::marked(&tokens, placed.paint, placed.look, status);
             let chip = marked.chip;
             renderer.fill_quad(
                 renderer::Quad {
@@ -1577,9 +1584,9 @@ mod tests {
                 placed.push(Placed {
                     day,
                     block,
-                    tone: Tone::Primary,
+                    paint: Paint::default(),
                     look: style::Look::default(),
-                    locked: false,
+                    fixed: false,
                 });
             }
         }
@@ -2261,11 +2268,11 @@ mod tests {
     }
 
     #[test]
-    fn a_locked_block_is_only_held() {
+    fn a_fixed_block_is_only_held() {
         let entries = entries();
         let mut placed = placed(&entries);
         let stand_up = index_of(&placed, 1, 1);
-        placed[stand_up].locked = true;
+        placed[stand_up].fixed = true;
         for edge in [None, Some(Edge::Top), Some(Edge::Bottom)] {
             assert_eq!(
                 grab(

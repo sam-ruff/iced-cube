@@ -1,12 +1,18 @@
 //! Sliders for choosing a number within a range.
+//!
+//! Shortcuts from [`default_keymap`] act only while the slider has keyboard
+//! focus (Tab reaches it) or was the last thing pressed, so several on one
+//! screen never fight over keys.
 
 use std::ops::RangeInclusive;
+use std::rc::Rc;
 
 use iced::keyboard::key::Named;
 use iced::widget::slider::{Handle, HandleShape, Rail, Status};
 use iced::widget::{self, column, row, space, text};
 use iced::{Background, Border, Color, Element, Length, Theme};
 
+use crate::focus;
 use crate::inert::inert;
 use crate::keys::{self, Chord, Keymap};
 use crate::theme::{Tokens, fade, mix, radius, space as spacing, text_size};
@@ -37,6 +43,7 @@ pub struct Slider<'a, T, Message> {
     label: Option<text::Fragment<'a>>,
     format: Option<Box<dyn Fn(T) -> String + 'a>>,
     width: Length,
+    keymap: Keymap<Action>,
     on_change: Option<Box<dyn Fn(T) -> Message + 'a>>,
     on_release: Option<Message>,
 }
@@ -49,6 +56,7 @@ impl<T: std::fmt::Debug, Message> std::fmt::Debug for Slider<'_, T, Message> {
             .field("step", &self.step)
             .field("label", &self.label)
             .field("shows_value", &self.format.is_some())
+            .field("keymap", &self.keymap)
             .field("enabled", &self.on_change.is_some())
             .finish()
     }
@@ -65,6 +73,7 @@ pub fn slider<'a, T: Value, Message>(range: RangeInclusive<T>, value: T) -> Slid
         label: None,
         format: None,
         width: Length::Fill,
+        keymap: default_keymap(),
         on_change: None,
         on_release: None,
     }
@@ -105,9 +114,17 @@ impl<'a, T: Value, Message> Slider<'a, T, Message> {
         self
     }
 
-    /// Sets a message emitted once the handle is released.
+    /// Sets a message emitted once the handle is released, and after each
+    /// change a shortcut makes.
     pub fn on_release(mut self, message: Message) -> Self {
         self.on_release = Some(message);
+        self
+    }
+
+    /// Replaces the [`default_keymap`] the slider resolves keys with while
+    /// it has keyboard focus or was the last thing pressed.
+    pub fn keymap(mut self, keymap: Keymap<Action>) -> Self {
+        self.keymap = keymap;
         self
     }
 
@@ -133,19 +150,42 @@ where
         let enabled = slider.is_enabled();
         let value = slider.value;
         let step = slider.step;
+        #[cfg(feature = "icedwright")]
+        let (name, start, end) = (
+            slider.label.clone(),
+            (*slider.range.start()).into(),
+            (*slider.range.end()).into(),
+        );
 
         let track: Element<'a, Message> = match slider.on_change {
             Some(on_change) => {
-                let mut track = widget::slider(slider.range, value, on_change)
+                let on_change: Rc<dyn Fn(T) -> Message + 'a> = Rc::from(on_change);
+                let range = slider.range.clone();
+                let changed = Rc::clone(&on_change);
+                let mut track = widget::slider(slider.range, value, move |value| changed(value))
                     .height(HANDLE_RADIUS * 2.0)
                     .style(|theme, status| style(&Tokens::of(theme), status, true));
                 if let Some(step) = step {
                     track = track.step(step);
                 }
-                if let Some(message) = slider.on_release {
+                if let Some(message) = slider.on_release.clone() {
                     track = track.on_release(message);
                 }
-                track.into()
+                let on_release = slider.on_release;
+                // The keymap replaces the iced slider's own arrow keys,
+                // which act whenever the pointer is over it.
+                focus::keyed(track, slider.keymap, move |action: Action| {
+                    let next = action.apply(value, range.clone(), step);
+                    if next == value {
+                        return Vec::new();
+                    }
+                    std::iter::once(on_change(next))
+                        .chain(on_release.clone())
+                        .collect()
+                })
+                .radius(radius::FULL)
+                .hold_keys()
+                .into()
             }
             None => {
                 let mut track = widget::slider(slider.range, value, |_| ())
@@ -156,6 +196,21 @@ where
                 }
                 inert(track.into())
             }
+        };
+        #[cfg(feature = "icedwright")]
+        let track: Element<'a, Message> = {
+            use icedwright_probe::{role, semantic};
+            let mut annotated = semantic(track)
+                .role(role::Slider)
+                .range(value.into(), start..=end)
+                .component("iced_cube::slider");
+            if !enabled {
+                annotated = annotated.disabled(true);
+            }
+            if let Some(name) = name {
+                annotated = annotated.name(name);
+            }
+            annotated.into()
         };
 
         let shown = slider.format.map(|format| format(value));
@@ -310,8 +365,8 @@ impl keys::Action for Action {
 /// | `Home` | [`Action::Min`] |
 /// | `End` | [`Action::Max`] |
 ///
-/// Shortcuts are app-wide, so an app with several sliders routes them to
-/// the one it considers current.
+/// The slider resolves them itself while it has keyboard focus or was the
+/// last thing pressed. Pass a changed keymap with [`Slider::keymap`].
 pub fn default_keymap() -> Keymap<Action> {
     Keymap::new()
         .bind(Chord::named(Named::ArrowRight), Action::Increase)

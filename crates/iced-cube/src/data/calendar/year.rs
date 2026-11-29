@@ -6,7 +6,7 @@ use iced::widget::{self, Column, Row, Space, column, container, responsive, text
 use iced::{Alignment, Element, Length, Theme};
 use jiff::civil::Date;
 
-use super::entry::{Tone, add_days};
+use super::entry::{Entry, Paint, Tone, add_days};
 use super::layout::month_weeks;
 use super::parts::{Handler, dot, pressable, send, weekday_label};
 use super::state::{Event, Selection, State};
@@ -64,20 +64,20 @@ pub(super) fn view<'a, Message: Clone + 'a>(
     .into()
 }
 
-/// The entries a day of the year view has: the tone to mark it in, which
+/// The entries a day of the year view has: the paint to mark it in, which
 /// is theirs when they share one and the primary tone when they do not.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Busy {
-    pub tone: Tone,
+    pub paint: Paint,
 }
 
 impl Busy {
-    fn with(self, tone: Tone) -> Self {
+    fn with(self, paint: Paint) -> Self {
         Self {
-            tone: if tone == self.tone {
-                tone
+            paint: if paint == self.paint {
+                paint
             } else {
-                Tone::Primary
+                Paint::Tone(Tone::Primary)
             },
         }
     }
@@ -89,16 +89,21 @@ fn busy(state: &State, first: Date) -> BTreeMap<Date, Busy> {
     let time_zone = state.time_zone();
     let mut days: BTreeMap<Date, Busy> = BTreeMap::new();
     for occurrence in state.shown().between(first, last) {
-        let tone = state
+        let paint = state
             .shown()
             .get(occurrence.entry)
-            .map_or(Tone::Primary, |entry| entry.tone_of());
+            .map_or(Paint::Tone(Tone::Primary), Entry::paint_of);
+        // Colours are drawn opaque, so two that differ only in alpha match.
+        let paint = match paint {
+            Paint::Colour(colour) => Paint::Colour(iced::Color { a: 1.0, ..colour }),
+            tone => tone,
+        };
         let (from, to) = occurrence.dates(time_zone);
         let mut date = from.max(first);
         while date <= to.min(last) {
             let mark = days
                 .get(&date)
-                .map_or(Busy { tone }, |busy| busy.with(tone));
+                .map_or(Busy { paint }, |busy| busy.with(paint));
             let _ = days.insert(date, mark);
             let next = add_days(date, 1);
             if next == date {
@@ -178,7 +183,7 @@ fn day<'a, Message: Clone + 'a>(
                 ..container::Style::default()
             })
             .into(),
-        Some(busy) => dot(busy.tone, DOT),
+        Some(busy) => dot(busy.paint, DOT),
         None => Space::new().height(Length::Fixed(DOT)).into(),
     };
     let button = widget::button(
@@ -247,13 +252,37 @@ mod tests {
         assert_eq!(
             busy.get(&day),
             Some(&Busy {
-                tone: Tone::Success
+                paint: Paint::Tone(Tone::Success)
             })
         );
         assert_eq!(
             busy.get(&date(2026, 6, 19)),
             Some(&Busy {
-                tone: Tone::Primary
+                paint: Paint::Tone(Tone::Primary)
+            })
+        );
+    }
+
+    #[test]
+    fn a_busy_day_takes_the_colour_its_entries_share() {
+        let teal = iced::Color::from_rgb8(0x0f, 0x76, 0x6e);
+        let day = date(2026, 6, 18);
+        let state = State::new(day).with_entries(Entries::utc().with([
+            Entry::all_day(EntryId(1), "One", day, date(2026, 6, 19)).colour(teal),
+            Entry::all_day(EntryId(2), "Two", day, day).colour(iced::Color { a: 0.5, ..teal }),
+            Entry::all_day(EntryId(3), "Three", date(2026, 6, 19), date(2026, 6, 19)),
+        ]));
+        let busy = busy(&state, date(2026, 6, 1));
+        assert_eq!(
+            busy.get(&day),
+            Some(&Busy {
+                paint: Paint::Colour(teal)
+            })
+        );
+        assert_eq!(
+            busy.get(&date(2026, 6, 19)),
+            Some(&Busy {
+                paint: Paint::Tone(Tone::Primary)
             })
         );
     }
