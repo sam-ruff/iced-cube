@@ -42,12 +42,12 @@
 use iced::widget::button::Status;
 use iced::widget::text_editor::{Action, Content};
 use iced::widget::{self, Column, Row, Space, column, container, row, text};
-use iced::{Alignment, Element, Length, Theme};
+use iced::{Alignment, Color, Element, Length, Theme};
 use jiff::civil::{Date, Weekday};
 use jiff::tz::TimeZone;
 use jiff::{Timestamp, ToSpan};
 
-use super::entry::{Draft, Entry, EntryId, Tone, When, add_days, date_of};
+use super::entry::{Draft, Entry, EntryId, Paint, Tone, When, add_days, date_of};
 use super::layout::{DAY_MINUTES, instant_at, minute_on, month_weeks};
 use super::parts::weekday_label;
 use super::repeat::{Ends, Frequency, Repeat};
@@ -266,6 +266,28 @@ impl std::fmt::Display for Colour {
     }
 }
 
+/// The name the colour menu gives an entry's own [`Entry::colour`] unless
+/// the app names it with [`State::with_colour_label`].
+pub const CUSTOM_COLOUR: &str = "Custom";
+
+/// A choice in the colour menu: a tone, or the colour the entry came with
+/// and its name.
+#[derive(Debug, Clone, PartialEq)]
+enum Choice {
+    Tone(Tone),
+    Custom(Color, Option<String>),
+}
+
+impl std::fmt::Display for Choice {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Choice::Tone(tone) => Colour(*tone).fmt(f),
+            Choice::Custom(_, Some(label)) => f.write_str(label),
+            Choice::Custom(_, None) => f.write_str(CUSTOM_COLOUR),
+        }
+    }
+}
+
 /// Changes to the form.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Event {
@@ -283,7 +305,11 @@ pub enum Event {
     Until(Date),
     /// The text of the "after" field. Only its digits are kept.
     Count(String),
+    /// Picks a tone, dropping any colour of the entry's own.
     Tone(Tone),
+    /// Sets a colour of the entry's own, drawn instead of its tone, or
+    /// goes back to the tone with `None`.
+    Colour(Option<Color>),
     Location(String),
     /// An edit to the notes.
     Notes(Action),
@@ -332,7 +358,12 @@ pub struct State {
     until: Date,
     count: String,
     tone: Tone,
-    tag: Option<String>,
+    colour: Option<Color>,
+    /// The entry the form opened with, whose parts the form does not show
+    /// (its tag, icon, emphasis and permissions) are kept when it is saved.
+    /// Boxed, as a new entry has none.
+    source: Option<Box<Entry>>,
+    colour_label: Option<String>,
     location: String,
     notes: Content,
     /// The notes the form opened with, returned as they were until the
@@ -370,7 +401,8 @@ impl State {
             id: Some(entry.id()),
             title: entry.title().to_owned(),
             tone: entry.tone_of(),
-            tag: entry.tag_of().map(str::to_owned),
+            colour: entry.colour_of(),
+            source: Some(Box::new(entry.clone())),
             location: entry.location_of().unwrap_or_default().to_owned(),
             notes: Content::with_text(entry.notes_of().unwrap_or_default()),
             opened_notes: entry.notes_of().map(str::to_owned),
@@ -422,7 +454,9 @@ impl State {
             until: start.0.checked_add(1.month()).unwrap_or(start.0),
             count: DEFAULT_COUNT.to_string(),
             tone: Tone::default(),
-            tag: None,
+            colour: None,
+            source: None,
+            colour_label: None,
             location: String::new(),
             notes: Content::new(),
             opened_notes: None,
@@ -497,6 +531,32 @@ impl State {
 
     pub fn tone(&self) -> Tone {
         self.tone
+    }
+
+    /// The entry's own colour, kept from the entry the form opened with
+    /// until a tone is picked.
+    pub fn colour(&self) -> Option<Color> {
+        self.colour
+    }
+
+    /// Names the entry's own colour in the colour menu and the read-only
+    /// form, such as the name of the calendar it comes from. Without a
+    /// name it is [`CUSTOM_COLOUR`]. Blank text clears it.
+    pub fn with_colour_label(mut self, label: impl Into<String>) -> Self {
+        let label = label.into();
+        self.colour_label = (!label.trim().is_empty()).then(|| label.trim().to_owned());
+        self
+    }
+
+    pub fn colour_label(&self) -> Option<&str> {
+        self.colour_label.as_deref()
+    }
+
+    /// The colour of the entry's own the menu offers: the one chosen, or
+    /// the one the form opened with after a tone was picked.
+    fn own_colour(&self) -> Option<Color> {
+        self.colour
+            .or_else(|| self.source.as_ref().and_then(|source| source.colour_of()))
     }
 
     pub fn location(&self) -> &str {
@@ -596,23 +656,24 @@ impl State {
     }
 
     /// The entry the form describes. A new entry takes `new_id`; a changed
-    /// one keeps its own. A blank title becomes [`UNTITLED`].
+    /// one keeps its own, along with what the form does not show: its tag,
+    /// icon, emphasis and whether it is locked, movable or removable. A
+    /// blank title becomes [`UNTITLED`].
     pub fn entry(&self, new_id: EntryId) -> Entry {
         let title = match self.title.trim() {
             "" => UNTITLED,
             title => title,
         };
-        let mut entry = Entry::at(self.id.unwrap_or(new_id), title, self.when())
-            .tone(self.tone)
-            .location(self.location.clone())
-            .notes(self.notes());
-        if let Some(tag) = &self.tag {
-            entry = entry.tag(tag.clone());
-        }
-        if let Some(rule) = self.repeat() {
-            entry = entry.repeat(rule);
-        }
+        let entry = match &self.source {
+            Some(source) => (**source).clone().titled(title).rescheduled(self.when()),
+            None => Entry::at(new_id, title, self.when()),
+        };
         entry
+            .tone(self.tone)
+            .colour(self.colour)
+            .location(self.location.clone())
+            .notes(self.notes())
+            .repeating(self.repeat())
     }
 
     pub fn update(&mut self, event: Event) {
@@ -654,7 +715,11 @@ impl State {
                 self.until = date.max(self.start.0);
             }
             Event::Count(text) => self.count = digits(&text),
-            Event::Tone(tone) => self.tone = tone,
+            Event::Tone(tone) => {
+                self.tone = tone;
+                self.colour = None;
+            }
+            Event::Colour(colour) => self.colour = colour,
             Event::Location(location) => self.location = location,
             Event::Notes(action) => {
                 if action.is_edit() {
@@ -813,10 +878,12 @@ pub struct Editor<'a, Message> {
     on_submit: Option<Message>,
     shortcuts: Shortcuts,
     without: Vec<Part>,
+    read_only: bool,
 }
 
 /// Renders the form for `state`. Without [`on_event`](Editor::on_event)
-/// every control renders disabled.
+/// every control renders disabled; to show an entry the user may only
+/// look at, use [`read_only`](Editor::read_only) instead.
 pub fn editor<Message>(state: &State) -> Editor<'_, Message> {
     Editor {
         state,
@@ -824,6 +891,7 @@ pub fn editor<Message>(state: &State) -> Editor<'_, Message> {
         on_submit: None,
         shortcuts: Shortcuts::all(),
         without: Vec::new(),
+        read_only: false,
     }
 }
 
@@ -835,13 +903,19 @@ impl<Message> std::fmt::Debug for Editor<'_, Message> {
             .field("submits", &self.on_submit.is_some())
             .field("shortcuts", &self.shortcuts)
             .field("without", &self.without)
+            .field("read_only", &self.read_only)
             .finish()
     }
 }
 
 /// The form's parts as separate elements, for an app that lays them out
 /// itself. A part left out with [`Editor::without`] is `None`, and so are
-/// `every` and `stops` while the entry does not repeat.
+/// `every` and `stops` while the entry does not repeat. A
+/// [`read_only`](Editor::read_only) form gives each part as a name and a
+/// value in one column: it says "All day" with when the entry happens and
+/// how often and until when with how it repeats, so `all_day`, `every`
+/// and `stops` are `None`, and it leaves out an end on the same day as
+/// the start, a repeat when there is none, and a blank location or notes.
 pub struct Fields<'a, Message> {
     pub title: Option<Element<'a, Message>>,
     pub all_day: Option<Element<'a, Message>>,
@@ -906,11 +980,28 @@ impl<'a, Message> Editor<'a, Message> {
     pub fn shows(&self, part: Part) -> bool {
         !self.without.contains(&part)
     }
+
+    /// Shows the entry as plain text in the theme's ordinary colours
+    /// rather than as greyed-out controls, for an entry the user may look
+    /// at but not change. Every part keeps its place and name, nothing can
+    /// be pressed or typed into, and no events or submits are sent even
+    /// with [`on_event`](Editor::on_event) set. Off by default.
+    pub fn read_only(mut self, read_only: bool) -> Self {
+        self.read_only = read_only;
+        self
+    }
+
+    pub fn is_read_only(&self) -> bool {
+        self.read_only
+    }
 }
 
 impl<'a, Message: Clone + 'a> Editor<'a, Message> {
     /// The form's parts as separate elements.
     pub fn fields(self) -> Fields<'a, Message> {
+        if self.read_only {
+            return shown(self.state, &self.without);
+        }
         let shows = |part| !self.without.contains(&part);
         let Editor {
             state,
@@ -996,23 +1087,199 @@ impl<'a, Message: Clone + 'a> Editor<'a, Message> {
     }
 }
 
-/// The colour menu, each colour with a swatch before its name.
+/// The width of the names before read-only values, room for the longest.
+const READ_NAME_WIDTH: f32 = 64.0;
+
+/// A value shown as plain text in the foreground colour, wrapping when it
+/// is long.
+fn value<'a, Message: 'a>(content: String) -> Element<'a, Message> {
+    text(content)
+        .size(text_size::SM)
+        .width(Length::Fill)
+        .style(|theme: &Theme| text::Style {
+            color: Some(Tokens::of(theme).foreground),
+        })
+        .into()
+}
+
+/// A value after the name of its field, both in one column for every row
+/// of a read-only form.
+fn named<'a, Message: 'a>(
+    label: &'a str,
+    content: impl Into<Element<'a, Message>>,
+) -> Element<'a, Message> {
+    let label = text(label)
+        .size(text_size::SM)
+        .wrapping(text::Wrapping::None)
+        .style(|theme: &Theme| text::Style {
+            color: Some(Tokens::of(theme).muted_foreground),
+        });
+    row![
+        container(label).width(Length::Fixed(READ_NAME_WIDTH)),
+        content.into()
+    ]
+    .spacing(space::SM)
+    .into()
+}
+
+/// A date as the read-only form shows it.
+fn day_text(date: Date) -> String {
+    date.strftime("%a %-d %b %Y").to_string()
+}
+
+/// When the entry happens, as the read-only form says it: one line for an
+/// entry within a day ("Fri 19 Jun 2026, 11:00 to 12:30" or "Fri 19 Jun
+/// 2026, all day"), otherwise a start and an end. The end is `None` when
+/// the start line says it all.
+fn span_text(state: &State) -> (String, Option<String>) {
+    let (first, last) = (state.date(Field::Start), state.date(Field::End));
+    let time = |field| TimeOfDay(state.time(field));
+    match (state.is_all_day(), first == last) {
+        (true, true) => (format!("{}, all day", day_text(first)), None),
+        (true, false) => (
+            format!("{}, all day", day_text(first)),
+            Some(day_text(last)),
+        ),
+        (false, true) => (
+            format!(
+                "{}, {} to {}",
+                day_text(first),
+                time(Field::Start),
+                time(Field::End)
+            ),
+            None,
+        ),
+        (false, false) => (
+            format!("{}, {}", day_text(first), time(Field::Start)),
+            Some(format!("{}, {}", day_text(last), time(Field::End))),
+        ),
+    }
+}
+
+/// How the entry repeats in one line, such as "Every 2 weeks, 6 times",
+/// or `None` when it does not.
+fn repeat_text(state: &State) -> Option<String> {
+    let repeats = state.repeats();
+    repeats.frequency()?;
+    let interval = state.interval();
+    let every = match interval {
+        1 => repeats.to_string(),
+        _ => format!("Every {interval} {}", repeats.unit(interval)),
+    };
+    Some(match state.stops() {
+        Stops::Never => every,
+        Stops::On => format!("{every}, until {}", day_text(state.until())),
+        Stops::After if state.count() == 1 => format!("{every}, once"),
+        Stops::After => format!("{every}, {} times", state.count()),
+    })
+}
+
+/// The form's parts as plain text, for an entry that may only be looked
+/// at: every row a name and a value in one column. "All day" goes into
+/// when the entry happens, and how often and until when into how it
+/// repeats, so `all_day`, `every` and `stops` are `None`. Whatever says
+/// nothing (an end on the same day, no repeat, a blank location or notes)
+/// is left out.
+fn shown<'a, Message: 'a>(state: &'a State, without: &[Part]) -> Fields<'a, Message> {
+    let shows = |part| !without.contains(&part);
+    let title = match state.title().trim() {
+        "" => UNTITLED,
+        title => title,
+    };
+    let title = text(title.to_owned())
+        .size(text_size::LG)
+        .font(theme::semibold())
+        .width(Length::Fill)
+        .style(|theme: &Theme| text::Style {
+            color: Some(Tokens::of(theme).foreground),
+        });
+    let (start, end) = span_text(state);
+    let (starts, ends) = match (shows(Part::Starts), shows(Part::Ends), end) {
+        // Only the start is wanted: say when the entry begins.
+        (true, false, _) | (true, true, None) => {
+            let label = if shows(Part::Ends) { "When" } else { "Starts" };
+            (Some(named(label, value(start))), None)
+        }
+        (true, true, Some(end)) => (
+            Some(named("Starts", value(start))),
+            Some(named("Ends", value(end))),
+        ),
+        (false, true, Some(end)) => (None, Some(named("Ends", value(end)))),
+        (false, true, None) => (None, Some(named("When", value(start)))),
+        (false, false, _) => (None, None),
+    };
+    let colour = chosen(state);
+    let location = state.location().trim().to_owned();
+    let notes = state.notes();
+    Fields {
+        title: shows(Part::Title).then(|| title.into()),
+        all_day: None,
+        starts,
+        ends,
+        repeat: repeat_text(state)
+            .filter(|_| shows(Part::Repeat))
+            .map(|repeat| named("Repeats", value(repeat))),
+        every: None,
+        stops: None,
+        colour: shows(Part::Colour).then(|| {
+            let shown = row![swatch(&colour), value(colour.to_string())]
+                .spacing(space::SM)
+                .align_y(Alignment::Center);
+            named("Colour", shown)
+        }),
+        location: (shows(Part::Location) && !location.is_empty())
+            .then(|| named("Where", value(location))),
+        notes: (shows(Part::Notes) && !notes.trim().is_empty())
+            .then(|| named("Notes", value(notes))),
+    }
+}
+
+/// The colour the form's entry is drawn in, as the colour menu shows it.
+fn chosen(state: &State) -> Choice {
+    match state.colour() {
+        Some(colour) => custom(state, colour),
+        None => Choice::Tone(state.tone()),
+    }
+}
+
+/// The entry's own colour as a choice, with its name.
+fn custom(state: &State, colour: Color) -> Choice {
+    Choice::Custom(colour, state.colour_label().map(str::to_owned))
+}
+
+/// The swatch before a colour's name.
+fn swatch<'a, Message: 'a>(choice: &Choice) -> Element<'a, Message> {
+    let paint = match choice {
+        Choice::Tone(tone) => Paint::Tone(*tone),
+        Choice::Custom(colour, _) => Paint::Colour(*colour),
+    };
+    theme::swatch(move |theme: &Theme| style::paint(&Tokens::of(theme), paint)).into()
+}
+
+/// The colour menu, each colour with a swatch before its name. An entry
+/// with a colour of its own lists it first, as "Custom" or the name the
+/// app gave it, and keeps it there after a tone is picked.
 fn colour_menu<'a, Message: Clone + 'a>(
     state: &State,
     on_event: &Handler<'a, Message>,
 ) -> Element<'a, Message> {
-    let colours: Vec<Colour> = Tone::ALL.into_iter().map(Colour).collect();
-    select(colours, Some(Colour(state.tone())))
+    let colours: Vec<Choice> = state
+        .own_colour()
+        .map(|colour| custom(state, colour))
+        .into_iter()
+        .chain(Tone::ALL.into_iter().map(Choice::Tone))
+        .collect();
+    select(colours, Some(chosen(state)))
         .width(Length::Fill)
-        .leading(|colour: &Colour| {
-            let tone = colour.0;
-            Some(theme::swatch(move |theme: &Theme| style::tone(&Tokens::of(theme), tone)).into())
-        })
-        .on_select_maybe(
-            on_event
-                .clone()
-                .map(|handler| move |colour: Colour| handler(Event::Tone(colour.0))),
-        )
+        .leading(|choice: &Choice| Some(swatch(choice)))
+        .on_select_maybe(on_event.clone().map(|handler| {
+            move |choice: Choice| {
+                handler(match choice {
+                    Choice::Tone(tone) => Event::Tone(tone),
+                    Choice::Custom(colour, _) => Event::Colour(Some(colour)),
+                })
+            }
+        }))
         .into()
 }
 
@@ -1024,6 +1291,26 @@ fn send<Message>(handler: &Handler<'_, Message>, event: Event) -> Option<Message
 
 impl<'a, Message: Clone + 'a> From<Editor<'a, Message>> for Element<'a, Message> {
     fn from(editor: Editor<'a, Message>) -> Self {
+        if editor.read_only {
+            let Fields {
+                title,
+                starts,
+                ends,
+                repeat,
+                colour,
+                location,
+                notes,
+                ..
+            } = editor.fields();
+            return Column::with_children(
+                [title, starts, ends, repeat, colour, location, notes]
+                    .into_iter()
+                    .flatten(),
+            )
+            .spacing(space::MD)
+            .width(Length::Fill)
+            .into();
+        }
         let Fields {
             title,
             all_day,
@@ -1389,6 +1676,30 @@ mod tests {
     }
 
     #[test]
+    fn saving_keeps_the_icon_emphasis_and_permissions_the_form_does_not_show() {
+        let entry = Entry::new(EntryId(4), "Invitation", at(15, 0), at(16, 0))
+            .repeat(Repeat::daily())
+            .icon(crate::lucide!(Mail))
+            .icon_label("Invitation")
+            .emphasis(crate::data::calendar::Emphasis::Outlined)
+            .movable(false)
+            .removable(false);
+        let mut form = State::edit(&entry, &UTC);
+        form.update(Event::Title(String::from("Accepted")));
+        form.update(Event::Repeats(Repeats::Never));
+        let saved = form.entry(EntryId(99));
+        assert_eq!(saved.title(), "Accepted");
+        assert_eq!(saved.repeat_of(), None, "the form's choice wins");
+        assert_eq!(saved.icon_of(), entry.icon_of());
+        assert_eq!(saved.icon_label_of(), Some("Invitation"));
+        assert_eq!(saved.emphasis_of(), entry.emphasis_of());
+        assert!(!saved.is_movable() && !saved.is_removable());
+
+        let locked = State::edit(&entry.clone().locked(true), &UTC).entry(EntryId(99));
+        assert!(locked.is_locked());
+    }
+
+    #[test]
     fn a_blank_title_is_saved_as_untitled_and_a_new_entry_takes_the_id_given() {
         let mut form = timed();
         form.update(Event::Title(String::from("   ")));
@@ -1588,6 +1899,43 @@ mod tests {
         assert_eq!(entry.tone_of(), Tone::Warning);
         form.update(Event::Repeats(Repeats::Never));
         assert_eq!(form.entry(EntryId(1)).repeat_of(), None);
+    }
+
+    #[test]
+    fn a_colour_of_the_entry_own_is_kept_until_a_tone_is_picked() {
+        let teal = Color::from_rgb8(0x0f, 0x76, 0x6e);
+        let entry = Entry::new(EntryId(3), "Shared", at(9, 0), at(10, 0))
+            .tone(Tone::Success)
+            .colour(teal);
+        let mut form = State::edit(&entry, &UTC);
+        assert_eq!(form.colour(), Some(teal));
+        assert_eq!(chosen(&form), Choice::Custom(teal, None));
+        assert_eq!(chosen(&form).to_string(), CUSTOM_COLOUR);
+        assert_eq!(form.entry(EntryId(9)), entry);
+
+        form.update(Event::Colour(Some(teal)));
+        assert_eq!(form.colour(), Some(teal));
+        form.update(Event::Tone(Tone::Warning));
+        assert_eq!(form.colour(), None);
+        assert_eq!(chosen(&form), Choice::Tone(Tone::Warning));
+        assert_eq!(form.own_colour(), Some(teal), "still offered in the menu");
+        let saved = form.entry(EntryId(9));
+        assert_eq!((saved.colour_of(), saved.tone_of()), (None, Tone::Warning));
+
+        // The app can name the colour, such as after its calendar.
+        let named = State::edit(&entry, &UTC).with_colour_label("  Team ");
+        assert_eq!(named.colour_label(), Some("Team"));
+        assert_eq!(chosen(&named).to_string(), "Team");
+        assert_eq!(named.with_colour_label(" ").colour_label(), None);
+
+        form.update(Event::Colour(Some(teal)));
+        assert_eq!(form.entry(EntryId(9)).colour_of(), Some(teal));
+        form.update(Event::Colour(None));
+        assert_eq!(form.entry(EntryId(9)).colour_of(), None);
+        assert_eq!(
+            State::new(&Draft { when: entry.when() }, &UTC).colour(),
+            None
+        );
     }
 
     #[test]
@@ -1846,6 +2194,11 @@ mod tests {
         assert!(built.on_event.is_none());
         assert!(built.on_submit.is_none());
         assert_eq!(built.shortcuts, Shortcuts::all());
+        assert!(!built.is_read_only());
+        let built = built.read_only(true);
+        assert!(built.is_read_only());
+        assert!(format!("{built:?}").contains("read_only: true"));
+        let built = built.read_only(false);
 
         let built = built
             .on_event(|event| event)
@@ -1887,6 +2240,90 @@ mod tests {
         assert!(fields.every.is_some() && fields.stops.is_some());
         let fields = editor::<Event>(&form).without(Part::Repeat).fields();
         assert!(fields.repeat.is_none() && fields.every.is_none() && fields.stops.is_none());
+    }
+
+    #[test]
+    fn a_read_only_form_keeps_its_parts_but_leaves_out_what_says_nothing() {
+        let mut form = timed();
+        {
+            let fields = editor::<Event>(&form).read_only(true).fields();
+            assert!(fields.title.is_some() && fields.starts.is_some() && fields.colour.is_some());
+            assert!(fields.ends.is_none(), "on the same day as the start");
+            assert!(fields.repeat.is_none(), "it does not repeat");
+            assert!(
+                fields.location.is_none() && fields.notes.is_none(),
+                "both blank"
+            );
+            assert!(fields.all_day.is_none() && fields.every.is_none() && fields.stops.is_none());
+        }
+
+        form.update(Event::Date(Field::End, date(2026, 6, 20)));
+        form.update(Event::Repeats(Repeats::Weekly));
+        form.update(Event::Location(String::from("  Room 4 ")));
+        form.update(Event::Notes(Action::Edit(
+            iced::widget::text_editor::Edit::Insert('x'),
+        )));
+        let fields = editor::<Event>(&form).read_only(true).fields();
+        assert!(fields.ends.is_some() && fields.repeat.is_some());
+        assert!(fields.all_day.is_none() && fields.every.is_none() && fields.stops.is_none());
+        assert!(fields.location.is_some() && fields.notes.is_some());
+
+        let fields = editor::<Event>(&form)
+            .read_only(true)
+            .without(Part::Location)
+            .without(Part::Title)
+            .fields();
+        assert!(fields.location.is_none() && fields.title.is_none());
+    }
+
+    #[test]
+    fn read_only_text_says_when_and_how_often_in_a_line_each() {
+        let mut form = timed();
+        assert_eq!(
+            span_text(&form),
+            (String::from("Fri 19 Jun 2026, 11:00 to 12:30"), None)
+        );
+        form.update(Event::Date(Field::End, date(2026, 6, 20)));
+        assert_eq!(
+            span_text(&form),
+            (
+                String::from("Fri 19 Jun 2026, 11:00"),
+                Some(String::from("Sat 20 Jun 2026, 12:30"))
+            )
+        );
+        form.update(Event::AllDay(true));
+        assert_eq!(
+            span_text(&form),
+            (
+                String::from("Fri 19 Jun 2026, all day"),
+                Some(String::from("Sat 20 Jun 2026"))
+            )
+        );
+        form.update(Event::Date(Field::End, date(2026, 6, 19)));
+        assert_eq!(
+            span_text(&form),
+            (String::from("Fri 19 Jun 2026, all day"), None)
+        );
+
+        assert_eq!(repeat_text(&form), None);
+        form.update(Event::Repeats(Repeats::Weekly));
+        assert_eq!(repeat_text(&form).as_deref(), Some("Weekly"));
+        form.update(Event::Interval(String::from("2")));
+        assert_eq!(repeat_text(&form).as_deref(), Some("Every 2 weeks"));
+        form.update(Event::Stops(Stops::After));
+        form.update(Event::Count(String::from("6")));
+        assert_eq!(
+            repeat_text(&form).as_deref(),
+            Some("Every 2 weeks, 6 times")
+        );
+        form.update(Event::Count(String::from("1")));
+        assert_eq!(repeat_text(&form).as_deref(), Some("Every 2 weeks, once"));
+        form.update(Event::Stops(Stops::On));
+        form.update(Event::Until(date(2026, 7, 1)));
+        assert_eq!(
+            repeat_text(&form).as_deref(),
+            Some("Every 2 weeks, until Wed 1 Jul 2026")
+        );
     }
 
     #[test]
