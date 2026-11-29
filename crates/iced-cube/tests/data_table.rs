@@ -616,3 +616,76 @@ fn a_disabled_table_does_not_resize() {
     drag(&mut ui, from, Point::new(400.0, from.y));
     assert_eq!(events(ui), []);
 }
+
+mod support;
+
+#[test]
+fn tab_reaches_the_header_before_the_rows() {
+    fn view(state: &State<Payment, u32>) -> Element<'_, Message> {
+        data_table(state)
+            .toolbar(false)
+            .on_event(Message::Table)
+            .into()
+    }
+    fn update(state: &mut State<Payment, u32>, message: Message) {
+        if let Message::Table(event) = message {
+            let _ = state.update(event);
+        }
+    }
+    let mut ui = support::Harness::new(state(3).with_selection(true), view, update);
+    // The table's own keyboard focus comes first, then what it holds.
+    ui.focus_next();
+    ui.focus_next();
+    assert!(ui.tap(Key::Named(Named::Space)));
+    assert_eq!(
+        ui.state.selected().len(),
+        3,
+        "the stop after the table is the header's select-all box"
+    );
+}
+
+#[cfg(feature = "icedwright")]
+#[path = "support/semantic.rs"]
+mod semantic;
+
+#[cfg(feature = "icedwright")]
+#[test]
+fn the_grid_reports_a_table_of_rows_and_cells() {
+    let state = state(2).with_sort("amount", iced_cube::data::data_table::Direction::Descending);
+    let element: Element<'_, Message> = data_table(&state)
+        .toolbar(false)
+        .on_event(Message::Table)
+        .into();
+    let tree = semantic::Recorder::default().tree(element);
+    let Some(table) = tree
+        .iter()
+        .find(|node| node.role == icedwright_types::Role::Table)
+    else {
+        panic!("no table in the tree");
+    };
+    let yaml = icedwright_semantics::yaml::write(&tree, table.id, &Default::default());
+    let expected = r#"- table:
+  - row [prop:click-clock="probe"]:
+    - columnheader "Email" [prop:sort="none"]:
+      - text: Email
+    - columnheader "Status" [prop:sort="none"]:
+      - text: Status
+    - columnheader "Amount" [prop:sort="descending"]:
+      - text: Amount
+  - row [position=1] [set-size=2] [prop:click-clock="probe"]:
+    - cell "user2@example.com":
+      - text: user2@example.com
+    - cell "Failed":
+      - text: Failed
+    - cell "$20.00":
+      - text: $20.00
+  - row [position=2] [set-size=2] [prop:click-clock="probe"]:
+    - cell "user1@example.com":
+      - text: user1@example.com
+    - cell "Pending":
+      - text: Pending
+    - cell "$10.00":
+      - text: $10.00
+"#;
+    assert_eq!(yaml, expected);
+}

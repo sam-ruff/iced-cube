@@ -25,10 +25,23 @@ mod control;
 ))]
 pub(crate) use control::{Ring, focusable};
 
+#[cfg(any(
+    feature = "image-compare",
+    feature = "slider",
+    feature = "tabs",
+    feature = "timeline"
+))]
+mod keyed;
+
+#[cfg(any(feature = "image-compare", feature = "timeline"))]
+pub(crate) use keyed::Scope;
+
+#[cfg(any(feature = "slider", feature = "tabs"))]
+pub(crate) use keyed::keyed;
+
 use iced::advanced::widget::Operation;
 use iced::advanced::widget::operation::Focusable;
 use iced::advanced::{Renderer as _, renderer};
-use iced::keyboard::{self, key::Named};
 use iced::widget;
 use iced::{Background, Border, Color, Event, Rectangle, Renderer, Theme, mouse, touch};
 
@@ -86,7 +99,7 @@ pub(crate) fn report(
     operation: &mut dyn Operation,
     id: Option<&widget::Id>,
     bounds: Rectangle,
-    state: &mut State,
+    state: &mut impl Focusable,
 ) {
     operation.custom(id, bounds, &mut Control);
     operation.focusable(id, bounds, state);
@@ -101,7 +114,17 @@ fn is_pointer_press(event: &Event) -> bool {
 }
 
 /// The named key of a press without modifiers, if the event is one.
-pub(crate) fn named_press(event: &Event) -> Option<Named> {
+#[cfg(any(
+    feature = "button",
+    feature = "checkbox",
+    feature = "radio",
+    feature = "select",
+    feature = "switch",
+    feature = "toggle"
+))]
+pub(crate) fn named_press(event: &Event) -> Option<iced::keyboard::key::Named> {
+    use iced::keyboard;
+
     let Event::Keyboard(keyboard::Event::KeyPressed {
         key: keyboard::Key::Named(named),
         modifiers,
@@ -141,6 +164,7 @@ pub(crate) fn draw_ring(renderer: &mut Renderer, theme: &Theme, target: Rectangl
 #[cfg(test)]
 mod tests {
     use super::*;
+    use iced::keyboard::{self, key::Named};
     use iced::{Point, Size};
 
     fn key(named: Named, modifiers: keyboard::Modifiers) -> Event {
@@ -157,6 +181,14 @@ mod tests {
         })
     }
 
+    #[cfg(any(
+        feature = "button",
+        feature = "checkbox",
+        feature = "radio",
+        feature = "select",
+        feature = "switch",
+        feature = "toggle"
+    ))]
     #[test]
     fn named_presses_ignore_chords_with_modifiers() {
         let none = keyboard::Modifiers::empty();

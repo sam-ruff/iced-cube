@@ -174,6 +174,49 @@ pub fn entry_id(entry: EntryId, start: Timestamp) -> widget::Id {
     ))
 }
 
+/// Reports an entry's chip, bar, block or row as a button named by its
+/// title, with a colour of its own as `colour` (`#rrggbb`) and `movable`
+/// or `removable` set to `false` when the calendar may not move or remove
+/// it. Its double presses are counted on the app's clock.
+#[cfg(feature = "icedwright")]
+pub(super) fn annotate_entry<'a, Message: 'a>(
+    element: impl Into<Element<'a, Message>>,
+    state: &State,
+    entry: &Entry,
+    selected: bool,
+    enabled: bool,
+) -> Element<'a, Message> {
+    let mut annotated = icedwright_probe::semantic(element)
+        .role(icedwright_probe::role::Button)
+        .name(entry.title().to_owned())
+        .click_clock(icedwright_probe::ClickClock::Probe)
+        .component("iced_cube::calendar");
+    if selected {
+        annotated = annotated.prop("selected", "true");
+    }
+    if let Some(colour) = entry.colour_of() {
+        annotated = annotated.prop("colour", hex(colour));
+    }
+    if !state.can_move(entry) {
+        annotated = annotated.prop("movable", "false");
+    }
+    if !state.can_remove(entry) {
+        annotated = annotated.prop("removable", "false");
+    }
+    if !enabled {
+        annotated = annotated.disabled(true);
+    }
+    annotated.into()
+}
+
+/// A colour as `#rrggbb`, leaving out its alpha as entries are drawn
+/// opaque.
+#[cfg(feature = "icedwright")]
+pub(super) fn hex(colour: Color) -> String {
+    let [red, green, blue, _] = colour.into_rgba8();
+    format!("#{red:02x}{green:02x}{blue:02x}")
+}
+
 /// The id of a day's cell in the month, or its heading over the hours,
 /// for finding it in tests and for drags that end on it.
 pub fn day_id(date: Date) -> widget::Id {
@@ -378,10 +421,13 @@ pub(super) fn chip<'a, Message: Clone + 'a>(
         .padding(0)
         .on_press_maybe(send(on_event, Event::Press(selection)))
         .style(move |theme, status| style::marked_button(&Tokens::of(theme), paint, look, status));
-    container(pressable(state, button, selection, on_event))
+    let chip: Element<'a, Message> = container(pressable(state, button, selection, on_event))
         .id(entry_id(bar.occurrence.entry, bar.occurrence.start))
         .width(Length::Fill)
-        .into()
+        .into();
+    #[cfg(feature = "icedwright")]
+    let chip = annotate_entry(chip, state, entry, look.selected, on_event.is_some());
+    chip
 }
 
 /// Whether a bar is a timed entry that starts and ends within one day,
@@ -428,10 +474,13 @@ pub(super) fn line<'a, Message: Clone + 'a>(
         .padding(0)
         .on_press_maybe(send(on_event, Event::Press(selection)))
         .style(move |theme, status| style::marked_line(&Tokens::of(theme), paint, look, status));
-    container(pressable(state, button, selection, on_event))
+    let line: Element<'a, Message> = container(pressable(state, button, selection, on_event))
         .id(entry_id(bar.occurrence.entry, bar.occurrence.start))
         .width(Length::Fill)
-        .into()
+        .into();
+    #[cfg(feature = "icedwright")]
+    let line = annotate_entry(line, state, entry, look.selected, on_event.is_some());
+    line
 }
 
 /// A circle outlined in a paint.
