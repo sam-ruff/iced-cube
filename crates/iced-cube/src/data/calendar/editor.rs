@@ -42,12 +42,12 @@
 use iced::widget::button::Status;
 use iced::widget::text_editor::{Action, Content};
 use iced::widget::{self, Column, Row, Space, column, container, row, text};
-use iced::{Alignment, Element, Length, Theme};
+use iced::{Alignment, Color, Element, Length, Theme};
 use jiff::civil::{Date, Weekday};
 use jiff::tz::TimeZone;
 use jiff::{Timestamp, ToSpan};
 
-use super::entry::{Draft, Entry, EntryId, Tone, When, add_days, date_of};
+use super::entry::{Draft, Entry, EntryId, Paint, Tone, When, add_days, date_of};
 use super::layout::{DAY_MINUTES, instant_at, minute_on, month_weeks};
 use super::parts::weekday_label;
 use super::repeat::{Ends, Frequency, Repeat};
@@ -266,6 +266,25 @@ impl std::fmt::Display for Colour {
     }
 }
 
+/// The name the colour menu gives an entry's own [`Entry::colour`].
+pub const CUSTOM_COLOUR: &str = "Custom";
+
+/// A choice in the colour menu: a tone, or the colour the entry came with.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Choice {
+    Tone(Tone),
+    Custom(Color),
+}
+
+impl std::fmt::Display for Choice {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Choice::Tone(tone) => Colour(*tone).fmt(f),
+            Choice::Custom(_) => f.write_str(CUSTOM_COLOUR),
+        }
+    }
+}
+
 /// Changes to the form.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Event {
@@ -283,7 +302,11 @@ pub enum Event {
     Until(Date),
     /// The text of the "after" field. Only its digits are kept.
     Count(String),
+    /// Picks a tone, dropping any colour of the entry's own.
     Tone(Tone),
+    /// Sets a colour of the entry's own, drawn instead of its tone, or
+    /// goes back to the tone with `None`.
+    Colour(Option<Color>),
     Location(String),
     /// An edit to the notes.
     Notes(Action),
@@ -332,6 +355,7 @@ pub struct State {
     until: Date,
     count: String,
     tone: Tone,
+    colour: Option<Color>,
     tag: Option<String>,
     location: String,
     notes: Content,
@@ -370,6 +394,7 @@ impl State {
             id: Some(entry.id()),
             title: entry.title().to_owned(),
             tone: entry.tone_of(),
+            colour: entry.colour_of(),
             tag: entry.tag_of().map(str::to_owned),
             location: entry.location_of().unwrap_or_default().to_owned(),
             notes: Content::with_text(entry.notes_of().unwrap_or_default()),
@@ -422,6 +447,7 @@ impl State {
             until: start.0.checked_add(1.month()).unwrap_or(start.0),
             count: DEFAULT_COUNT.to_string(),
             tone: Tone::default(),
+            colour: None,
             tag: None,
             location: String::new(),
             notes: Content::new(),
@@ -497,6 +523,12 @@ impl State {
 
     pub fn tone(&self) -> Tone {
         self.tone
+    }
+
+    /// The entry's own colour, kept from the entry the form opened with
+    /// until a tone is picked.
+    pub fn colour(&self) -> Option<Color> {
+        self.colour
     }
 
     pub fn location(&self) -> &str {
@@ -604,6 +636,7 @@ impl State {
         };
         let mut entry = Entry::at(self.id.unwrap_or(new_id), title, self.when())
             .tone(self.tone)
+            .colour(self.colour)
             .location(self.location.clone())
             .notes(self.notes());
         if let Some(tag) = &self.tag {
@@ -654,7 +687,11 @@ impl State {
                 self.until = date.max(self.start.0);
             }
             Event::Count(text) => self.count = digits(&text),
-            Event::Tone(tone) => self.tone = tone,
+            Event::Tone(tone) => {
+                self.tone = tone;
+                self.colour = None;
+            }
+            Event::Colour(colour) => self.colour = colour,
             Event::Location(location) => self.location = location,
             Event::Notes(action) => {
                 if action.is_edit() {
@@ -996,23 +1033,45 @@ impl<'a, Message: Clone + 'a> Editor<'a, Message> {
     }
 }
 
-/// The colour menu, each colour with a swatch before its name.
+/// The colour the form's entry is drawn in, as the colour menu shows it.
+fn chosen(state: &State) -> Choice {
+    state
+        .colour()
+        .map_or(Choice::Tone(state.tone()), Choice::Custom)
+}
+
+/// The swatch before a colour's name.
+fn swatch<'a, Message: 'a>(choice: Choice) -> Element<'a, Message> {
+    let paint = match choice {
+        Choice::Tone(tone) => Paint::Tone(tone),
+        Choice::Custom(colour) => Paint::Colour(colour),
+    };
+    theme::swatch(move |theme: &Theme| style::paint(&Tokens::of(theme), paint)).into()
+}
+
+/// The colour menu, each colour with a swatch before its name. An entry
+/// with a colour of its own lists it first, as "Custom".
 fn colour_menu<'a, Message: Clone + 'a>(
     state: &State,
     on_event: &Handler<'a, Message>,
 ) -> Element<'a, Message> {
-    let colours: Vec<Colour> = Tone::ALL.into_iter().map(Colour).collect();
-    select(colours, Some(Colour(state.tone())))
+    let colours: Vec<Choice> = state
+        .colour()
+        .map(Choice::Custom)
+        .into_iter()
+        .chain(Tone::ALL.into_iter().map(Choice::Tone))
+        .collect();
+    select(colours, Some(chosen(state)))
         .width(Length::Fill)
-        .leading(|colour: &Colour| {
-            let tone = colour.0;
-            Some(theme::swatch(move |theme: &Theme| style::tone(&Tokens::of(theme), tone)).into())
-        })
-        .on_select_maybe(
-            on_event
-                .clone()
-                .map(|handler| move |colour: Colour| handler(Event::Tone(colour.0))),
-        )
+        .leading(|choice: &Choice| Some(swatch(*choice)))
+        .on_select_maybe(on_event.clone().map(|handler| {
+            move |choice: Choice| {
+                handler(match choice {
+                    Choice::Tone(tone) => Event::Tone(tone),
+                    Choice::Custom(colour) => Event::Colour(Some(colour)),
+                })
+            }
+        }))
         .into()
 }
 
@@ -1588,6 +1647,36 @@ mod tests {
         assert_eq!(entry.tone_of(), Tone::Warning);
         form.update(Event::Repeats(Repeats::Never));
         assert_eq!(form.entry(EntryId(1)).repeat_of(), None);
+    }
+
+    #[test]
+    fn a_colour_of_the_entry_own_is_kept_until_a_tone_is_picked() {
+        let teal = Color::from_rgb8(0x0f, 0x76, 0x6e);
+        let entry = Entry::new(EntryId(3), "Shared", at(9, 0), at(10, 0))
+            .tone(Tone::Success)
+            .colour(teal);
+        let mut form = State::edit(&entry, &UTC);
+        assert_eq!(form.colour(), Some(teal));
+        assert_eq!(chosen(&form), Choice::Custom(teal));
+        assert_eq!(chosen(&form).to_string(), CUSTOM_COLOUR);
+        assert_eq!(form.entry(EntryId(9)), entry);
+
+        form.update(Event::Colour(Some(teal)));
+        assert_eq!(form.colour(), Some(teal));
+        form.update(Event::Tone(Tone::Warning));
+        assert_eq!(form.colour(), None);
+        assert_eq!(chosen(&form), Choice::Tone(Tone::Warning));
+        let saved = form.entry(EntryId(9));
+        assert_eq!((saved.colour_of(), saved.tone_of()), (None, Tone::Warning));
+
+        form.update(Event::Colour(Some(teal)));
+        assert_eq!(form.entry(EntryId(9)).colour_of(), Some(teal));
+        form.update(Event::Colour(None));
+        assert_eq!(form.entry(EntryId(9)).colour_of(), None);
+        assert_eq!(
+            State::new(&Draft { when: entry.when() }, &UTC).colour(),
+            None
+        );
     }
 
     #[test]

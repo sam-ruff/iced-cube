@@ -1,4 +1,5 @@
 pub mod agenda;
+pub mod colours;
 pub mod confirm;
 pub mod create;
 pub mod form;

@@ -1010,6 +1010,11 @@ crate::stories! {
         description: "Entries marked by how they stand: an unanswered invitation outlined with a mail icon, a declined one struck through, private time hatched and locked, a cancelled one faded. Hover an icon for what it means. Locked entries open but never move.",
         file: "calendar/status.rs", height: 480,
     }
+    CalendarColours => calendar::colours {
+        id: "calendar/colours", component: "calendar", title: "Colours of your own",
+        description: "Entries drawn in colours the app chose, such as the colour of each calendar they belong to, instead of the theme's tones. Washes, outlines, stripes and the selected fill all come from the one colour, in light and dark, and text on it stays readable.",
+        file: "calendar/colours.rs", height: 480,
+    }
     CalendarConfirm => calendar::confirm {
         id: "calendar/confirm", component: "calendar", title: "Confirm before changing",
         description: "Drag an entry to another day, in the month or the strip of whole-day entries, and the calendar proposes the move: it is drawn where it would go while the app asks. Cancel, Escape or a click outside puts it back. A single click selects and a double click opens. The new entry button sits in the calendar's own header.",

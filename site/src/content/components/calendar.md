@@ -11,7 +11,7 @@ imports: |
 keywords: [events, schedule, scheduler, reminders, alarm, agenda, month, week, date, appointment]
 related: [toast, data-table, dialog, scroll-area]
 hero: calendar/month
-stories: [calendar/month, calendar/week, calendar/agenda, calendar/year, calendar/create, calendar/confirm, calendar/status, calendar/form, calendar/read-only, calendar/repeating, calendar/themed, calendar/keyboard, calendar/reminders, calendar/missed, calendar/triggers]
+stories: [calendar/month, calendar/week, calendar/agenda, calendar/year, calendar/create, calendar/confirm, calendar/status, calendar/colours, calendar/form, calendar/read-only, calendar/repeating, calendar/themed, calendar/keyboard, calendar/reminders, calendar/missed, calendar/triggers]
 api:
   - name: "State::new(today) / State::at(now, entries)"
     description: "A calendar showing the month of today. The calendar never reads the clock, so today's date, or the current time for the now line, is passed in."
@@ -25,6 +25,8 @@ api:
     description: "A timed entry between two instants, or one covering whole days. Chain .tone(Tone), .tag(\"work\"), .repeat(Repeat), .location(\"Room 4\") and .notes(text), and read them back with location_of() and notes_of()."
   - name: ".icon(glyph) / .icon_label(text) / .emphasis(Emphasis) / .locked(bool)"
     description: "Marks an entry's status in every view: a small muted icon before its time or title, never cut off, with a tooltip; Solid, Outlined, Struck, Faded or Hatched; and a lock that stops the calendar's own drags and Delete key."
+  - name: ".colour(Color) / colour_of() / paint_of()"
+    description: "Draws an entry in a colour of the app's own, such as its calendar's, instead of its Tone, in every view and theme. Its washes, outline, stripes and selected fill come from that colour the same way as from a tone, and text on it is moved towards whatever reads. paint_of() gives the Paint it is drawn in."
   - name: ".with_proposals(bool) / Output::Proposed / Event::Confirm / Event::Discard / state.pending()"
     description: "Makes drags and the Delete key ask first: the change comes back as Output::Proposed with before and after, is drawn where it would go, and applies only on Confirm (or Event::Insert of the proposed entry). Off by default."
   - name: ".with_activate_on_second_press(bool) / .with_double_click(duration) / Event::DoublePress(Selection)"
@@ -196,6 +198,8 @@ Triggers tell the app when an entry is created, due, almost due or over. They ar
 The calendar has no colours of its own. Surfaces, lines, text, today's pill, the selection ring and the now line come from the theme's tokens, so it follows the light and dark themes and any palette built with `theme::Config`, like every other component; see [Theming](../../theming/).
 
 An entry's `Tone` names a token, not a colour: `Primary`, `Neutral` (the muted text colour), `Success`, `Warning` and `Destructive`. An entry is drawn as a wash of that colour over the background, and filled with it when selected. With the default palettes the primary is near black or near white, so `Primary` and `Neutral` look alike; give the theme a coloured primary, as the "Custom theme" example does, to tell them apart. For finer control, the functions in `calendar::style` return each part's colours from a `Tokens` value.
+
+Where the colour is the app's data rather than the theme's, such as the colour a person gave each of their calendars, `.colour(color)` draws the entry in it instead of its tone, as the "Colours of your own" example does. Every view and emphasis derives its wash, outline, stripes and selected fill from that colour exactly as it would from a tone, so the entries still look at home in light and dark. Text on the colour is moved just far enough towards black or white to stay readable, and the colour is always drawn opaque. The entry form lists such a colour as "Custom" until a tone is picked.
 
 ## Narrow screens
 

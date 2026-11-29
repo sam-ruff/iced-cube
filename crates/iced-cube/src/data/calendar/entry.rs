@@ -1,5 +1,6 @@
 //! Calendar entries and the collection that holds them.
 
+use iced::Color;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp};
@@ -32,6 +33,47 @@ impl Tone {
         Tone::Destructive,
     ];
 }
+
+/// What an entry is drawn in: one of the theme's tones, or a colour the
+/// app chose for it, such as the colour of the calendar it belongs to.
+/// Every view derives the same washes, outlines and stripes from either.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Paint {
+    Tone(Tone),
+    /// Drawn opaque, whatever its alpha.
+    Colour(Color),
+}
+
+impl Default for Paint {
+    fn default() -> Self {
+        Paint::Tone(Tone::default())
+    }
+}
+
+impl From<Tone> for Paint {
+    fn from(tone: Tone) -> Self {
+        Paint::Tone(tone)
+    }
+}
+
+impl From<Color> for Paint {
+    fn from(colour: Color) -> Self {
+        Paint::Colour(colour)
+    }
+}
+
+/// A colour compared by its bits, so an [`Entry`] holding one stays `Eq`.
+#[derive(Debug, Clone, Copy)]
+struct Custom(Color);
+
+impl PartialEq for Custom {
+    fn eq(&self, other: &Self) -> bool {
+        let bits = |colour: Color| [colour.r, colour.g, colour.b, colour.a].map(f32::to_bits);
+        bits(self.0) == bits(other.0)
+    }
+}
+
+impl Eq for Custom {}
 
 pub use super::rules::{When, add_days, date_of, instant, midnight, next_day};
 
@@ -76,6 +118,7 @@ pub struct Entry {
     title: String,
     when: When,
     tone: Tone,
+    colour: Option<Custom>,
     tag: Option<String>,
     repeat: Option<Repeat>,
     location: Option<String>,
@@ -113,6 +156,7 @@ impl Entry {
             title: title.into(),
             when,
             tone: Tone::default(),
+            colour: None,
             tag: None,
             repeat: None,
             location: None,
@@ -174,6 +218,15 @@ impl Entry {
         self
     }
 
+    /// A colour of the app's own, such as the colour of the calendar the
+    /// entry belongs to, drawn instead of its [`Tone`] in every view and
+    /// theme. Text on it is kept readable, and its alpha is ignored.
+    /// `None` goes back to the tone.
+    pub fn colour(mut self, colour: impl Into<Option<Color>>) -> Self {
+        self.colour = colour.into().map(Custom);
+        self
+    }
+
     /// A label that triggers can be limited to, such as `"work"`. See
     /// [`Scope::Tagged`](super::schedule::Scope::Tagged).
     pub fn tag(mut self, tag: impl Into<String>) -> Self {
@@ -216,6 +269,18 @@ impl Entry {
 
     pub fn tone_of(&self) -> Tone {
         self.tone
+    }
+
+    /// The colour set with [`colour`](Entry::colour), if any.
+    pub fn colour_of(&self) -> Option<Color> {
+        self.colour.map(|custom| custom.0)
+    }
+
+    /// What the entry is drawn in: its colour when it has one, otherwise
+    /// its tone.
+    pub fn paint_of(&self) -> Paint {
+        self.colour_of()
+            .map_or(Paint::Tone(self.tone), Paint::Colour)
     }
 
     pub fn tag_of(&self) -> Option<&str> {
@@ -677,6 +742,26 @@ mod tests {
             (date(2026, 11, 3), date(2026, 11, 3))
         );
         assert_eq!(occurrence.duration(), SignedDuration::from_hours(2));
+    }
+
+    #[test]
+    fn a_colour_of_its_own_paints_the_entry_instead_of_its_tone() {
+        let teal = Color::from_rgb8(0x0f, 0x76, 0x6e);
+        let entry = meeting(1, 3, 9).tone(Tone::Success);
+        assert_eq!(entry.colour_of(), None);
+        assert_eq!(entry.paint_of(), Paint::Tone(Tone::Success));
+
+        let coloured = entry.clone().colour(teal);
+        assert_eq!(coloured.colour_of(), Some(teal));
+        assert_eq!(coloured.paint_of(), Paint::Colour(teal));
+        assert_eq!(coloured.tone_of(), Tone::Success);
+        assert_ne!(coloured, entry);
+        assert_eq!(coloured.clone(), coloured);
+        assert_eq!(coloured.colour(None), entry);
+
+        assert_eq!(Paint::default(), Paint::Tone(Tone::Primary));
+        assert_eq!(Paint::from(Tone::Warning), Paint::Tone(Tone::Warning));
+        assert_eq!(Paint::from(teal), Paint::Colour(teal));
     }
 
     #[test]
