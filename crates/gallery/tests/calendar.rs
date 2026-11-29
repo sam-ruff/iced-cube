@@ -436,6 +436,31 @@ fn location_and_notes_are_saved_and_read_back() {
 }
 
 #[test]
+fn a_shared_entry_is_shown_as_text_and_closes() {
+    let mut gallery = open("calendar/viewing");
+    assert_shows(
+        &gallery,
+        &[
+            "Shared calendar",
+            "Board meeting",
+            "Room 4",
+            "Team",
+            "Close",
+        ],
+    );
+    assert_hides(&gallery, &["Add a title", "Add a location"]);
+    // Pressing the text sends nothing to change.
+    step(&mut gallery, |ui| click(ui, "Room 4"));
+    assert_shows(&gallery, &["Room 4"]);
+
+    step(&mut gallery, |ui| click(ui, "Close"));
+    assert_hides(&gallery, &["Shared calendar"]);
+    open_entry(&mut gallery, "Design review");
+    assert_shows(&gallery, &["Shared calendar", "Close"]);
+    assert_hides(&gallery, &["Room 4", "Add a title", "Where"]);
+}
+
+#[test]
 fn a_read_only_calendar_changes_only_through_the_apps_own_controls() {
     let mut gallery = open("calendar/read-only");
     assert_shows(

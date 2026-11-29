@@ -472,6 +472,102 @@ fn a_form_without_a_handler_is_inert() {
     assert_eq!(ui.into_messages().count(), 0);
 }
 
+/// An entry the user may only look at: weekly, every two weeks, six times,
+/// in a colour of its own, with a location and notes.
+fn shared() -> State {
+    let entry = Entry::new(EntryId(8), "Board meeting", at(11, 0), at(12, 30))
+        .repeat(Repeat::weekly().interval(2).count(6))
+        .colour(iced::Color::from_rgb8(0x8e, 0x24, 0xaa))
+        .location("Room 4")
+        .notes("Bring the figures");
+    State::edit(&entry, &TimeZone::UTC).with_colour_label("Team")
+}
+
+#[test]
+fn a_read_only_form_shows_the_entry_as_text_and_sends_nothing() {
+    let state = shared();
+    let read_only: Element<'_, Message> = editor(&state)
+        .on_event(Message::Form)
+        .on_submit(Message::Save)
+        .read_only(true)
+        .into();
+    let mut ui = Simulator::with_size(Settings::default(), PHONE, read_only);
+    let names = [
+        ("When", "Fri 19 Jun 2026, 11:00 to 12:30"),
+        ("Repeats", "Every 2 weeks, 6 times"),
+        ("Colour", "Team"),
+        ("Where", "Room 4"),
+        ("Notes", "Bring the figures"),
+    ];
+    let mut left = None;
+    for (name, value) in names {
+        let (Ok(name), Ok(value)) = (ui.find(name), ui.find(value)) else {
+            panic!("{name} or {value} is not rendered");
+        };
+        let (name, value) = (name.bounds(), value.bounds());
+        assert!(value.x + value.width <= PHONE.width, "{value:?}");
+        assert!(
+            (name.y - value.y).abs() < 2.0,
+            "on one line: {name:?} {value:?}"
+        );
+        // Every value starts at the same place after its name, but for
+        // the colour's name, which follows its swatch.
+        let start = *left.get_or_insert(value.x);
+        assert!(value.x > name.x + name.width);
+        if name.x + name.width < start && value.x - start > 1.0 {
+            assert!(value.x - start < 24.0, "after the swatch: {value:?}");
+            continue;
+        }
+        assert!((value.x - start).abs() < 1.0, "{value:?}");
+    }
+    assert!(shows(&mut ui, "Board meeting"));
+    // No fields to type into, and nothing that says nothing.
+    for missing in ["Add a title", "Add a location", "All day", "Ends", "Stops"] {
+        assert!(!shows(&mut ui, missing), "{missing}");
+    }
+    assert!(ui.find(notes_id()).is_err());
+    for label in ["Board meeting", "Team", "Room 4", "Bring the figures"] {
+        let _ = ui.click(label);
+    }
+    assert_eq!(ui.into_messages().count(), 0);
+}
+
+#[test]
+fn a_read_only_form_leaves_out_what_says_nothing() {
+    let mut state = form();
+    state.update(Event::AllDay(true));
+    let read_only: Element<'_, Message> = editor(&state).read_only(true).into();
+    let mut ui = Simulator::with_size(Settings::default(), PHONE, read_only);
+    for label in ["(No title)", "When", "Fri 19 Jun 2026, all day", "Default"] {
+        assert!(shows(&mut ui, label), "{label}");
+    }
+    for missing in [
+        "11:00",
+        "Ends",
+        "Repeats",
+        "Does not repeat",
+        "Where",
+        "Notes",
+    ] {
+        assert!(!shows(&mut ui, missing), "{missing}");
+    }
+
+    drop(ui);
+
+    // A span over days names both ends.
+    state.update(Event::Date(Field::End, date(2026, 6, 21)));
+    let read_only: Element<'_, Message> = editor(&state).read_only(true).into();
+    let mut ui = Simulator::with_size(Settings::default(), PHONE, read_only);
+    for label in [
+        "Starts",
+        "Fri 19 Jun 2026, all day",
+        "Ends",
+        "Sun 21 Jun 2026",
+    ] {
+        assert!(shows(&mut ui, label), "{label}");
+    }
+}
+
 #[test]
 fn the_form_fits_a_phone() {
     // The widest the form gets: a repeat that stops on a date.

@@ -1007,8 +1007,13 @@ crate::stories! {
     }
     CalendarStatus => calendar::status {
         id: "calendar/status", component: "calendar", title: "Status at a glance",
-        description: "Entries marked by how they stand: an unanswered invitation outlined with a mail icon, a declined one struck through, private time hatched and locked, a cancelled one faded. Hover an icon for what it means. Locked entries open but never move.",
+        description: "Entries marked by how they stand: an unanswered invitation outlined with a mail icon, a declined one struck through, private time hatched and locked, a cancelled one faded. Hover an icon for what it means. Locked entries open but never move or go; the invitation cannot be dragged but Delete removes it.",
         file: "calendar/status.rs", height: 480,
+    }
+    CalendarColours => calendar::colours {
+        id: "calendar/colours", component: "calendar", title: "Colours of your own",
+        description: "Entries drawn in colours the app chose, such as the colour of each calendar they belong to, instead of the theme's tones. Washes, outlines, stripes and the selected fill all come from the one colour, in light and dark, and text on it stays readable.",
+        file: "calendar/colours.rs", height: 480,
     }
     CalendarConfirm => calendar::confirm {
         id: "calendar/confirm", component: "calendar", title: "Confirm before changing",
@@ -1019,6 +1024,11 @@ crate::stories! {
         id: "calendar/form", component: "calendar", title: "Laying out the form",
         description: "The entry form's parts placed by the app in two headed columns, with the location left out and a field of the app's own among them. Below the breakpoint the columns stack.",
         file: "calendar/form.rs", height: 480, edge: true,
+    }
+    CalendarViewing => calendar::viewing {
+        id: "calendar/viewing", component: "calendar", title: "Viewing an entry",
+        description: "An entry from a calendar the user cannot change, opened in a dialog with the entry form set to read-only: the same parts and names as when editing, shown as plain text rather than greyed-out controls. Open the other entry with a double click.",
+        file: "calendar/viewing.rs", height: 480, edge: true,
     }
     CalendarReadOnly => calendar::read_only {
         id: "calendar/read-only", component: "calendar", title: "Read-only, with your own controls",

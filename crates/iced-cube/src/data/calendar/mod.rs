@@ -111,7 +111,8 @@ use iced::widget::{self, column, container, responsive, row, text};
 use iced::{Alignment, Element, Length, Theme};
 
 pub use entry::{
-    Change, Changed, Draft, Emphasis, Entries, Entry, EntryId, Occurrence, Tone, When, instant,
+    Change, Changed, Draft, Emphasis, Entries, Entry, EntryId, Occurrence, Paint, Tone, When,
+    instant,
 };
 /// The date and time library the calendar's types come from, so an app
 /// can use the same version without depending on it directly.

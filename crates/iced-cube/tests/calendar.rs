@@ -712,3 +712,41 @@ fn a_narrow_week_shows_one_day_under_a_strip_of_the_week() {
     assert!(fits(&mut ui, "Stand-up", PHONE.width), "the pressed day");
     assert!(!shows(&mut ui, "Design review"));
 }
+
+#[test]
+fn entries_in_colours_of_their_own_draw_and_respond_in_every_view() {
+    let teal = iced::Color::from_rgb8(0x0f, 0x76, 0x6e);
+    let pale = iced::Color::from_rgb8(0xf6, 0xbf, 0x26);
+    let coloured = |view| {
+        let mut state = state(view);
+        for entry in state.entries().iter().cloned().collect::<Vec<_>>() {
+            let colour = if entry.id() == EntryId(3) { pale } else { teal };
+            let _ = state.update(Event::Insert(entry.colour(colour)));
+        }
+        state
+    };
+    let lunch = Selection::Entry {
+        entry: EntryId(3),
+        start: at(19, 12, 0),
+    };
+    for (shown, label) in [
+        (View::Month, "12:00 Lunch"),
+        (View::Week, "Lunch"),
+        (View::Day, "Lunch"),
+        (View::Agenda, "Lunch"),
+    ] {
+        let mut state = coloured(shown);
+        let (events, outputs) = drive(&mut state, DESKTOP, |ui| {
+            let _ = ui.click(label);
+        });
+        assert_eq!(events, vec![Event::Press(lunch)], "{shown:?}");
+        assert_eq!(outputs, vec![Output::Selected(Some(lunch))], "{shown:?}");
+        // Selected, it is filled with its colour and its title still shows.
+        let mut ui = Simulator::with_size(Settings::default(), DESKTOP, view(&state));
+        assert!(shows(&mut ui, label), "{shown:?}");
+    }
+
+    let state = coloured(View::Year);
+    let mut ui = Simulator::with_size(Settings::default(), DESKTOP, view(&state));
+    assert!(shows(&mut ui, "November"));
+}

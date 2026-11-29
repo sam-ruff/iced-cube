@@ -1,4 +1,5 @@
 pub mod agenda;
+pub mod colours;
 pub mod confirm;
 pub mod create;
 pub mod form;
@@ -11,5 +12,6 @@ pub mod repeating;
 pub mod status;
 pub mod themed;
 pub mod triggers;
+pub mod viewing;
 pub mod week;
 pub mod year;

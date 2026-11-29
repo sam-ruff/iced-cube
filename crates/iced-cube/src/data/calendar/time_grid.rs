@@ -16,7 +16,7 @@ use iced::{
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
 
-use super::entry::{Draft, Occurrence, Tone, When, add_days};
+use super::entry::{Draft, Occurrence, Paint, When, add_days};
 use super::gesture::{Click, click};
 use super::gesture::{DayDrag, DayGrid};
 use super::layout::{self as geometry, Block, DAY_MINUTES, Grid, instant_at, minute_on, snap};
@@ -548,10 +548,10 @@ fn block_label(block: &Block, week: bool, time_zone: &TimeZone) -> String {
 struct Placed {
     day: usize,
     block: Block,
-    tone: Tone,
+    paint: Paint,
     look: style::Look,
     /// Held and pressed, but never moved or resized.
-    locked: bool,
+    fixed: bool,
 }
 
 /// The hours of `days` with their timed entries.
@@ -590,14 +590,14 @@ fn hours<'a, Message: Clone + 'a>(
             let Some(entry) = state.shown().get(block.occurrence.entry) else {
                 continue;
             };
-            let tone = entry.tone_of();
+            let paint = entry.paint_of();
             let look = look_of(
                 state,
                 entry,
                 state.is_selected(selection_of(&block.occurrence)),
             );
             let colour = move |theme: &Theme| {
-                style::marked(&Tokens::of(theme), tone, look, Status::Active)
+                style::marked(&Tokens::of(theme), paint, look, Status::Active)
                     .chip
                     .foreground
             };
@@ -605,7 +605,7 @@ fn hours<'a, Message: Clone + 'a>(
                 .size(text_size::XS, LINE)
                 .font(theme::semibold())
                 .colour(colour);
-            let title: Element<'a, Message> = match entry_icon(entry, look, tone, text_size::XS) {
+            let title: Element<'a, Message> = match entry_icon(entry, look, paint, text_size::XS) {
                 Some(icon) => row![icon, title]
                     .spacing(3.0)
                     .align_y(Alignment::Center)
@@ -626,9 +626,9 @@ fn hours<'a, Message: Clone + 'a>(
             placed.push(Placed {
                 day,
                 block,
-                tone,
+                paint,
                 look,
-                locked: entry.is_locked() || look.preview,
+                fixed: !entry.is_movable() || look.preview,
             });
         }
     }
@@ -774,7 +774,7 @@ fn grab(placed: &[Placed], hit: Hit, first_minute: u16) -> Option<Grab> {
             day,
             anchor: minutes,
         }),
-        Hit::Block { index, .. } if placed.get(index)?.locked => Some(Grab::Hold { index }),
+        Hit::Block { index, .. } if placed.get(index)?.fixed => Some(Grab::Hold { index }),
         Hit::Block {
             index,
             edge: Some(edge),
@@ -1311,7 +1311,7 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for Hours<'_, Message> {
                 index,
                 edge: Some(_),
             } if self.allow.reschedule
-                && self.placed.get(index).is_some_and(|placed| !placed.locked) =>
+                && self.placed.get(index).is_some_and(|placed| !placed.fixed) =>
             {
                 mouse::Interaction::ResizingVertically
             }
@@ -1420,7 +1420,7 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for Hours<'_, Message> {
             } else {
                 Status::Active
             };
-            let marked = style::marked(&tokens, placed.tone, placed.look, status);
+            let marked = style::marked(&tokens, placed.paint, placed.look, status);
             let chip = marked.chip;
             renderer.fill_quad(
                 renderer::Quad {
@@ -1577,9 +1577,9 @@ mod tests {
                 placed.push(Placed {
                     day,
                     block,
-                    tone: Tone::Primary,
+                    paint: Paint::default(),
                     look: style::Look::default(),
-                    locked: false,
+                    fixed: false,
                 });
             }
         }
@@ -2261,11 +2261,11 @@ mod tests {
     }
 
     #[test]
-    fn a_locked_block_is_only_held() {
+    fn a_fixed_block_is_only_held() {
         let entries = entries();
         let mut placed = placed(&entries);
         let stand_up = index_of(&placed, 1, 1);
-        placed[stand_up].locked = true;
+        placed[stand_up].fixed = true;
         for edge in [None, Some(Edge::Top), Some(Edge::Bottom)] {
             assert_eq!(
                 grab(

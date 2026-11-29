@@ -25,11 +25,14 @@ impl Default for Example {
         let entries = Entries::utc().with([
             Entry::new(EntryId(1), "Stand-up", at(16, 9, 0), at(16, 9, 15)),
             // An invitation not yet answered: outlined, with a mail icon.
+            // Its time is the organiser's to change, so it cannot be
+            // dragged, but Delete still removes it.
             Entry::new(EntryId(2), "Design review", at(17, 14, 0), at(17, 15, 0))
                 .tone(Tone::Success)
                 .emphasis(Emphasis::Outlined)
                 .icon(lucide!(Mail))
-                .icon_label("Invitation"),
+                .icon_label("Invitation")
+                .movable(false),
             // Declined: struck through.
             Entry::new(EntryId(3), "Vendor call", at(18, 11, 0), at(18, 12, 0))
                 .emphasis(Emphasis::Struck),
