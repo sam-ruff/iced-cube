@@ -1342,7 +1342,8 @@ dependencies = [
 [[package]]
 name = "icedwright-locator"
 version = "0.0.1"
-source = "git+https://github.com/sam-ruff/icedwright#ef5e543d56d4abc7ec2d7da32c2417a46945d017"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "87f6152cdf2d848b2a88fcd63482ad8e4098b64dcaa875ba352673e4edcb08b7"
 dependencies = [
  "icedwright-probe",
  "icedwright-semantics",
@@ -1355,7 +1356,8 @@ dependencies = [
 [[package]]
 name = "icedwright-probe"
 version = "0.1.0"
-source = "git+https://github.com/sam-ruff/icedwright#ef5e543d56d4abc7ec2d7da32c2417a46945d017"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6751140b99a0a28a93783d340aa066b0fede8c3ef68ec6da7bfc3f659ef5c655"
 dependencies = [
  "iced_core",
  "icedwright-probe-macros",
@@ -1367,7 +1369,8 @@ dependencies = [
 [[package]]
 name = "icedwright-probe-macros"
 version = "0.1.0"
-source = "git+https://github.com/sam-ruff/icedwright#ef5e543d56d4abc7ec2d7da32c2417a46945d017"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a830dd759c52612fe50eef13c3c8e5c907b07ea840fe9cfa2649e2875a15138c"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1377,7 +1380,8 @@ dependencies = [
 [[package]]
 name = "icedwright-protocol"
 version = "0.1.0"
-source = "git+https://github.com/sam-ruff/icedwright#ef5e543d56d4abc7ec2d7da32c2417a46945d017"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c0c98de79adde29463ee0ce99394c9c2024fe1460f81af33016a03735b57dd34"
 dependencies = [
  "icedwright-types",
  "serde",
@@ -1387,7 +1391,8 @@ dependencies = [
 [[package]]
 name = "icedwright-semantics"
 version = "0.0.1"
-source = "git+https://github.com/sam-ruff/icedwright#ef5e543d56d4abc7ec2d7da32c2417a46945d017"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "86d9974f6d88a189756d4308c83eebf983181f24ae232c5e5337c45a09db6099"
 dependencies = [
  "iced_core",
  "iced_runtime",
@@ -1401,7 +1406,8 @@ dependencies = [
 [[package]]
 name = "icedwright-types"
 version = "0.1.0"
-source = "git+https://github.com/sam-ruff/icedwright#ef5e543d56d4abc7ec2d7da32c2417a46945d017"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "94031977d2f200b7b33047caf368cc9ced9962d5b061d4046a363c7c5e7270cc"
 dependencies = [
  "iced_core",
  "serde",
