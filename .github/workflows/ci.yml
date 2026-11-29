@@ -37,8 +37,6 @@ jobs:
         run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
       - name: Test
         run: cargo test --locked --workspace
-      - name: Test icedwright annotations
-        run: cargo test --locked -p iced-cube --features icedwright
       - name: Upload changed snapshots
         if: failure()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -56,6 +54,22 @@ jobs:
         run: cargo package --locked -p iced-cube
       - name: Release script tests
         run: node --test scripts/set-version.test.mjs
+
+  icedwright:
+    name: icedwright annotations
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, sophie]
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Toolchain
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+      - name: Test
+        run: cargo test --locked -p iced-cube --features icedwright
 
   site:
     name: Docs site
@@ -107,7 +121,7 @@ jobs:
 
   release:
     name: Start release
-    needs: [rust, site]
+    needs: [rust, icedwright, site]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: [self-hosted, sophie]
     timeout-minutes: 5
@@ -126,7 +140,7 @@ jobs:
 
   pages:
     name: Deploy docs site
-    needs: [rust, site]
+    needs: [rust, icedwright, site]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: [self-hosted, sophie]
     timeout-minutes: 15
