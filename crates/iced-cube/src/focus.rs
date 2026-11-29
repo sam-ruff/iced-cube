@@ -25,6 +25,20 @@ mod control;
 ))]
 pub(crate) use control::{Ring, focusable};
 
+#[cfg(any(
+    feature = "image-compare",
+    feature = "slider",
+    feature = "tabs",
+    feature = "timeline"
+))]
+mod keyed;
+
+#[cfg(any(feature = "image-compare", feature = "timeline"))]
+pub(crate) use keyed::Scope;
+
+#[cfg(any(feature = "slider", feature = "tabs"))]
+pub(crate) use keyed::keyed;
+
 use iced::advanced::widget::Operation;
 use iced::advanced::widget::operation::Focusable;
 use iced::advanced::{Renderer as _, renderer};
@@ -85,7 +99,7 @@ pub(crate) fn report(
     operation: &mut dyn Operation,
     id: Option<&widget::Id>,
     bounds: Rectangle,
-    state: &mut State,
+    state: &mut impl Focusable,
 ) {
     operation.custom(id, bounds, &mut Control);
     operation.focusable(id, bounds, state);

@@ -42,7 +42,9 @@ mod fit;
     feature = "image-compare",
     feature = "radio",
     feature = "select",
+    feature = "slider",
     feature = "switch",
+    feature = "tabs",
     feature = "timeline",
     feature = "toggle"
 ))]

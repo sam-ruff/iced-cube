@@ -13,9 +13,9 @@ Each component has an `Action` enum and a `default_keymap()`, a `Keymap<Action>`
 iced has no general focus model, so iced-cube follows one rule: a key press goes to the innermost layer first, and each layer either uses it or passes it on.
 
 - **Open overlays.** An open dropdown menu or context menu, and the list of a combobox or select, resolve their own keymap before anything underneath sees the key. Overlays nest, so Escape in a menu inside a popover closes the menu and leaves the popover open. A popover checks its content first, then closes on the chords bound to its Close action.
-- **The focused field or control.** A focused text field keeps the keys it uses, such as letters, arrows, Home and End. A combobox or command list resolves its keymap while its field has focus, so Escape clears the query before anything around it closes. A button, switch, checkbox, radio or toggle with keyboard focus keeps Space and Enter, and a focused select keeps Space, Enter and Down to open its list.
+- **The focused field or control.** A focused text field keeps the keys it uses, such as letters, arrows, Home and End. A combobox or command list resolves its keymap while its field has focus, so Escape clears the query before anything around it closes. A button, switch, checkbox, radio or toggle with keyboard focus keeps Space and Enter, and a focused select keeps Space, Enter and Down to open its list. [Tabs](../components/tabs/), a [slider](../components/slider/), a [timeline](../components/timeline/) and an [image compare](../components/image-compare/) resolve their own keymap while they have keyboard focus or were the last thing pressed, and hand the keys back on a press elsewhere or a Tab to another control.
 - **An open dialog.** A dialog captures every key press its content leaves, so nothing behind the scrim reacts. Tab and Shift+Tab move focus through the fields and controls inside it. An Escape that only takes focus off a field still dismisses the dialog. Let chosen chords through with `.pass_through([...])`, for example the shortcut that toggles a command palette.
-- **Your app.** Whatever is left arrives from `keys::subscription()`, and your app decides which keymap resolves it. This is how tabs, sliders, toasts and other app-wide shortcuts work, and how a closed menu opens from a chord bound to its Open action.
+- **Your app.** Whatever is left arrives from `keys::subscription()`, and your app decides which keymap resolves it. This is how toasts and other app-wide shortcuts work, such as `Ctrl+Tab` for tabs from anywhere, and how a closed menu opens from a chord bound to its Open action.
 
 A closed menu claims no keys, so the arrow keys, Enter and Space stay free for the rest of your app. Components that handle keys themselves take a changed keymap through `.keymap(...)`, and that keymap also decides which keys close them: unbind Escape there and Escape no longer closes the component.
 
@@ -27,7 +27,7 @@ When components share a screen, the order above decides who gets a key: the inne
 
 A few defaults overlap. Each has a simple fix:
 
-- **`Ctrl+Tab` and `Ctrl+Shift+Tab`**: [Tabs](../components/tabs/) and [Document tabs](../components/document-tabs/) both bind them, and both are resolved by your app. With both on screen, unbind them from one keymap, usually the segmented tabs, which still have their arrow keys.
+- **`Ctrl+Tab` and `Ctrl+Shift+Tab`**: [Tabs](../components/tabs/) and [Document tabs](../components/document-tabs/) both bind them. Tabs only use them while focused or last pressed, but an app that also resolves them from `keys::subscription()` for both should unbind them from one keymap, usually the segmented tabs, which still have their arrow keys.
 - **`PageUp` and `PageDown`**: [Pagination](../components/pagination/) binds them app-wide, while a focused [virtual list](../components/virtual-list/), [data table](../components/data-table/) or [log viewer](../components/log-viewer/) uses them to move a page at a time. The focused component wins, so pagination only turns the page while nothing else has focus. If a table and its pagination sit together and that feels surprising, unbind them from pagination and leave paging to its buttons.
 - **Arrow keys, `PageUp`, `PageDown` and single letters**: the [calendar](../components/calendar/) binds the arrows to move the selected day, the page keys to turn the page and `T`, `D`, `W`, `M`, `Y`, `A` and `X` to jump to today and switch view. Its keymap is resolved by your app, so resolve it only while the calendar is the screen the user is on, and unbind the arrows or page keys if tabs, a slider or pagination sit beside it.
 - **`Shift+F10` and `Menu`**: these open a [context menu](../components/context-menu/) from the keyboard. Trees and data tables open their row menu only while they have focus. A context menu your app opens from a chord should be resolved for one target at a time, such as the focused panel. Document tabs leave their menu chord unbound for this reason; bind it only when the tab strip is the only context menu on screen.
@@ -38,7 +38,7 @@ A few defaults overlap. Each has a simple fix:
 
 ## A complete example
 
-This app keeps the tab shortcuts but drops the plain arrow keys, which it wants for something else, and adds `Ctrl+PageDown` and `Ctrl+PageUp`:
+The tab list resolves its own keys while it has focus. This app also switches tabs from anywhere with `Ctrl+Tab`, `Ctrl+Shift+Tab`, `Ctrl+PageDown` and `Ctrl+PageUp`, and leaves the plain arrow keys alone, since it wants them for something else:
 
 ```rust
 use iced::keyboard::key::Named;
@@ -67,9 +67,9 @@ struct App {
 
 impl Default for App {
     fn default() -> Self {
-        let keymap = tabs::default_keymap()
-            .unbind(&Chord::named(Named::ArrowLeft))
-            .unbind(&Chord::named(Named::ArrowRight))
+        let keymap = Keymap::new()
+            .bind(Chord::named(Named::Tab).ctrl(), Action::Next)
+            .bind(Chord::named(Named::Tab).ctrl().shift(), Action::Previous)
             .bind(Chord::named(Named::PageDown).ctrl(), Action::Next)
             .bind(Chord::named(Named::PageUp).ctrl(), Action::Previous);
 

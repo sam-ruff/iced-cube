@@ -4,13 +4,15 @@
 //! handles selecting, moving to the next or previous tab with wrap-around,
 //! and skips disabled tabs. The app renders the selected view itself.
 //!
-//! Keyboard shortcuts resolve through a [`Keymap`] of [`Action`]s; see
-//! [`default_keymap`] and [`crate::keys`].
+//! Shortcuts from [`default_keymap`] act only while the tab list has
+//! keyboard focus (Tab reaches it) or was the last thing pressed, so several
+//! on one screen never fight over keys.
 
 use iced::keyboard::key::Named;
 use iced::widget::{self, button::Status, column, container, row, rule, scrollable, text};
 use iced::{Alignment, Background, Border, Color, Element, Length, Shadow, Theme, Vector};
 
+use crate::focus;
 use crate::icon::{Glyph, opacity, themed};
 use crate::keys::{self, Chord, Keymap};
 use crate::natural::natural;
@@ -199,12 +201,12 @@ impl keys::Action for Action {
 /// | `Home` | [`Action::First`] |
 /// | `End` | [`Action::Last`] |
 ///
-/// Shortcuts are app-wide, not tied to focus. Arrow keys, Home and End
-/// only reach the keymap when no widget captures them, but an app with
-/// text inputs or other arrow-driven components may still want to unbind
-/// them and keep only `Ctrl+Tab`. Document tabs bind `Ctrl+Tab` and
-/// `Ctrl+Shift+Tab` too, so an app showing both should unbind them here
-/// or there.
+/// The tab list resolves them itself while it has keyboard focus or was the
+/// last thing pressed. Pass a changed keymap with [`Tabs::keymap`]. To
+/// switch tabs with `Ctrl+Tab` from anywhere, the app can also resolve a
+/// keymap from [`keys::subscription`] and send [`Action::event`] to the
+/// state. Document tabs bind `Ctrl+Tab` and `Ctrl+Shift+Tab` too, so an
+/// app routing both should unbind them here or there.
 pub fn default_keymap() -> Keymap<Action> {
     Keymap::new()
         .bind(Chord::named(Named::Tab).ctrl(), Action::Next)
@@ -220,6 +222,7 @@ pub struct Tabs<'a, Id, Message> {
     state: &'a State<Id>,
     variant: Variant,
     width: Option<Length>,
+    keymap: Keymap<Action>,
     on_event: Option<Box<dyn Fn(Event<Id>) -> Message + 'a>>,
 }
 
@@ -230,6 +233,7 @@ pub fn tabs<Id, Message>(state: &State<Id>) -> Tabs<'_, Id, Message> {
         state,
         variant: Variant::default(),
         width: None,
+        keymap: default_keymap(),
         on_event: None,
     }
 }
@@ -239,6 +243,7 @@ impl<Id: std::fmt::Debug, Message> std::fmt::Debug for Tabs<'_, Id, Message> {
         f.debug_struct("Tabs")
             .field("state", self.state)
             .field("variant", &self.variant)
+            .field("keymap", &self.keymap)
             .finish_non_exhaustive()
     }
 }
@@ -259,6 +264,13 @@ impl<'a, Id, Message> Tabs<'a, Id, Message> {
         self.on_event = Some(Box::new(on_event));
         self
     }
+
+    /// Replaces the [`default_keymap`] the tab list resolves keys with
+    /// while it has keyboard focus or was the last thing pressed.
+    pub fn keymap(mut self, keymap: Keymap<Action>) -> Self {
+        self.keymap = keymap;
+        self
+    }
 }
 
 impl<'a, Id, Message> From<Tabs<'a, Id, Message>> for Element<'a, Message>
@@ -271,6 +283,7 @@ where
             state,
             variant,
             width,
+            keymap,
             on_event,
         } = tabs;
 
@@ -300,6 +313,14 @@ where
                 .width(width.unwrap_or(Length::Shrink))
                 .style(move |theme| list_style(&Tokens::of(theme), variant))
                 .into(),
+        };
+        let list = match on_event {
+            Some(on_event) => focus::keyed(list, keymap, move |action: Action| {
+                action.event(state).map(&on_event).into_iter().collect()
+            })
+            .radius(radius::MD)
+            .into(),
+            None => list,
         };
         #[cfg(feature = "icedwright")]
         let list = icedwright_probe::semantic(list)
