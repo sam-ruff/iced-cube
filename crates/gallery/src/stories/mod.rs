@@ -389,8 +389,8 @@ crate::stories! {
     }
     SliderKeyboard => slider::keyboard {
         id: "slider/keyboard", component: "slider", title: "Keyboard shortcuts",
-        description: "Arrow keys, Home and End through the default keymap, plus an added binding.",
-        file: "slider/keyboard.rs", height: 200, subscription: true,
+        description: "Once pressed or reached with Tab, arrow keys, Home and End move the value through the default keymap, plus an added binding.",
+        file: "slider/keyboard.rs", height: 200,
     }
     SliderDisabled => slider::disabled {
         id: "slider/disabled", component: "slider", title: "Disabled",
@@ -549,8 +549,8 @@ crate::stories! {
     }
     TabsKeyboard => tabs::keyboard {
         id: "tabs/keyboard", component: "tabs", title: "Keyboard shortcuts",
-        description: "Key presses resolve through the default keymap, skipping disabled tabs. In the browser, use the arrow keys, Home and End: browsers keep Ctrl+Tab for themselves.",
-        file: "tabs/keyboard.rs", height: 200, subscription: true,
+        description: "Once the tabs are pressed or reached with Tab, key presses resolve through the default keymap, skipping disabled tabs. In the browser, use the arrow keys, Home and End: browsers keep Ctrl+Tab for themselves.",
+        file: "tabs/keyboard.rs", height: 200,
     }
     BreadcrumbDefault => breadcrumb::default {
         id: "breadcrumb/default", component: "breadcrumb", title: "Default",

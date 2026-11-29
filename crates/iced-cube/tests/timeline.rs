@@ -224,6 +224,90 @@ fn tab_focus_also_gives_the_timeline_its_keys() {
     assert_eq!(ui.state, 1);
 }
 
+#[derive(Debug, Clone)]
+enum Beside {
+    Step(usize),
+    Typed,
+}
+
+#[derive(Debug)]
+struct Screen {
+    current: usize,
+    enabled: bool,
+}
+
+/// The timeline with a text input after it, so Tab has somewhere to go.
+fn beside_view(screen: &Screen) -> Element<'_, Beside> {
+    let line = timeline::timeline(STEPS, screen.current);
+    let line = if screen.enabled {
+        line.on_select(Beside::Step)
+    } else {
+        line
+    };
+    iced::widget::column![
+        iced::widget::container(line).width(WIDTH),
+        iced::widget::text_input("", "").on_input(|_| Beside::Typed),
+    ]
+    .into()
+}
+
+fn beside_update(screen: &mut Screen, message: Beside) {
+    if let Beside::Step(step) = message {
+        screen.current = step;
+    }
+}
+
+#[test]
+fn tab_to_another_widget_hands_the_keys_back() {
+    use iced::keyboard::key::Named;
+
+    let screen = Screen {
+        current: 2,
+        enabled: true,
+    };
+    let mut ui = support::Harness::new(screen, beside_view, beside_update);
+    ui.click(Point::new(step_x(2), TRACK_HEIGHT / 2.0));
+    ui.focus_next();
+    ui.focus_next();
+    ui.tap(key(Named::ArrowRight));
+    assert_eq!(ui.state.current, 2, "the text input has the keys now");
+}
+
+#[test]
+fn a_timeline_disabled_while_focused_gives_up_its_focus() {
+    use iced::keyboard::key::Named;
+
+    let screen = Screen {
+        current: 2,
+        enabled: true,
+    };
+    let mut ui = support::Harness::new(screen, beside_view, beside_update);
+    ui.focus_next();
+    ui.state.enabled = false;
+    ui.focus_next();
+    ui.state.enabled = true;
+    ui.tap(key(Named::ArrowRight));
+    assert_eq!(ui.state.current, 2, "only the text input is focused");
+}
+
+#[test]
+fn a_drag_back_to_the_current_step_within_one_batch_sends_it() {
+    let mut ui = simulator(timeline::timeline(STEPS, 2).on_select(Message::Step).into());
+    let y = TRACK_HEIGHT / 2.0;
+    ui.point_at(Point::new(step_x(2), y));
+    ui.simulate([
+        moved(step_x(2), y),
+        pressed(),
+        moved(step_x(3), y),
+        moved(step_x(2), y),
+        released(),
+    ]);
+    assert_eq!(
+        ui.into_messages().collect::<Vec<_>>(),
+        vec![Message::Step(3), Message::Step(2)]
+    );
+}
+
 #[test]
 fn a_changed_keymap_is_used() {
     use iced::keyboard::key::Named;

@@ -34,13 +34,17 @@ api:
     description: "Maps tab events to your message, such as Message::Tabs."
   - name: "tabs::default_keymap()"
     description: "The default shortcuts as a Keymap<Action>. Bind, unbind or clear chords to change them."
+  - name: ".keymap(keymap)"
+    description: "Replaces the default keymap the tab list resolves keys with while it has focus or was last pressed."
   - name: "action.event(&state)"
-    description: "Turns a resolved Action (Next, Previous, First or Last) into the Event to pass to state.update."
+    description: "Turns a resolved Action (Next, Previous, First or Last) into the Event to pass to state.update, for an app that routes some keys itself."
 ---
 
 The app owns a `tabs::State` and routes events into it, then renders the view for `state.selected()` itself. The tab list is only the switcher, so the content can be anything.
 
-`Next` and `Previous` wrap round at the ends and skip disabled tabs. The widget does not listen to the keyboard itself: the app subscribes with `keys::subscription()` and resolves each key press through a keymap, as the keyboard example does. The arrow keys, Home and End are bound app-wide, so an app with text inputs or other arrow-driven controls may want to unbind them and keep `Ctrl+Tab`.
+`Next` and `Previous` wrap round at the ends and skip disabled tabs. Shortcuts act only while the tab list has keyboard focus (Tab reaches it and draws a ring) or was the last thing pressed, so they never fight with text inputs or other arrow-driven controls. A press anywhere else, or Tab to another control, hands the keys back.
+
+To switch tabs with `Ctrl+Tab` from anywhere, the app can also subscribe with `keys::subscription()`, resolve each key press through a keymap holding only those chords, and pass `action.event(&state)` to `state.update`. Keys the focused tab list uses never reach the subscription, so nothing switches twice.
 
 [Document tabs](../document-tabs/) also bind `Ctrl+Tab` and `Ctrl+Shift+Tab`. When both are on screen, unbind the chords from one of the keymaps, usually this one, with `tabs::default_keymap().unbind(&Chord::named(Named::Tab).ctrl()).unbind(&Chord::named(Named::Tab).ctrl().shift())`. See [Keyboard shortcuts](../../keyboard/) for other shared keys.
 

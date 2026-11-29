@@ -307,7 +307,7 @@ impl Settings {
         }
     }
 
-    pub fn view(&self, narrow: bool) -> Element<'_, Message> {
+    pub fn view(&self, keys: &Keys, narrow: bool) -> Element<'_, Message> {
         let dirty = self.is_dirty();
         let status = if !dirty {
             badge("Saved")
@@ -368,6 +368,7 @@ impl Settings {
                         .step(1)
                         .show_value()
                         .width(Length::Fill)
+                        .keymap(keys.slider.clone())
                         .on_change(Message::Concurrency),
                     narrow,
                 ),
@@ -379,6 +380,7 @@ impl Settings {
                         .step(1)
                         .show_value()
                         .width(Length::Fill)
+                        .keymap(keys.slider.clone())
                         .on_change(Message::Retries),
                     narrow,
                 ),
@@ -435,6 +437,7 @@ impl Settings {
                         .show_value()
                         .format_value(|days| format!("{days} days"))
                         .width(Length::Fill)
+                        .keymap(keys.slider.clone())
                         .on_change(Message::Retention),
                     narrow,
                 ),

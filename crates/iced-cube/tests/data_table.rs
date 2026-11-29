@@ -617,6 +617,33 @@ fn a_disabled_table_does_not_resize() {
     assert_eq!(events(ui), []);
 }
 
+mod support;
+
+#[test]
+fn tab_reaches_the_header_before_the_rows() {
+    fn view(state: &State<Payment, u32>) -> Element<'_, Message> {
+        data_table(state)
+            .toolbar(false)
+            .on_event(Message::Table)
+            .into()
+    }
+    fn update(state: &mut State<Payment, u32>, message: Message) {
+        if let Message::Table(event) = message {
+            let _ = state.update(event);
+        }
+    }
+    let mut ui = support::Harness::new(state(3).with_selection(true), view, update);
+    // The table's own keyboard focus comes first, then what it holds.
+    ui.focus_next();
+    ui.focus_next();
+    assert!(ui.tap(Key::Named(Named::Space)));
+    assert_eq!(
+        ui.state.selected().len(),
+        3,
+        "the stop after the table is the header's select-all box"
+    );
+}
+
 #[cfg(feature = "icedwright")]
 #[path = "support/semantic.rs"]
 mod semantic;
@@ -637,9 +664,14 @@ fn the_grid_reports_a_table_of_rows_and_cells() {
         panic!("no table in the tree");
     };
     let yaml = icedwright_semantics::yaml::write(&tree, table.id, &Default::default());
-    // The header row is reported after the body rows, as the table has
-    // always operated them.
     let expected = r#"- table:
+  - row [prop:click-clock="probe"]:
+    - columnheader "Email" [prop:sort="none"]:
+      - text: Email
+    - columnheader "Status" [prop:sort="none"]:
+      - text: Status
+    - columnheader "Amount" [prop:sort="descending"]:
+      - text: Amount
   - row [position=1] [set-size=2] [prop:click-clock="probe"]:
     - cell "user2@example.com":
       - text: user2@example.com
@@ -654,13 +686,6 @@ fn the_grid_reports_a_table_of_rows_and_cells() {
       - text: Pending
     - cell "$10.00":
       - text: $10.00
-  - row [prop:click-clock="probe"]:
-    - columnheader "Email" [prop:sort="none"]:
-      - text: Email
-    - columnheader "Status" [prop:sort="none"]:
-      - text: Status
-    - columnheader "Amount" [prop:sort="descending"]:
-      - text: Amount
 "#;
     assert_eq!(yaml, expected);
 }

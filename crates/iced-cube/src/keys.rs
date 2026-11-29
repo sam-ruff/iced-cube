@@ -1,11 +1,15 @@
 //! Keyboard shortcuts that apps can rebind.
 //!
-//! iced has no focus model for most widgets, so shortcuts are app-wide: the
-//! app subscribes with [`subscription`], stores each [`Event`] it receives,
-//! and resolves it through a component's [`Keymap`] into that component's
-//! own action. Every interactive component has an `Action` enum and a
+//! Every interactive component has an `Action` enum and a
 //! `default_keymap()`, and an app can [`bind`](Keymap::bind),
 //! [`unbind`](Keymap::unbind) or [`clear`](Keymap::clear) the defaults.
+//! Some components, such as tabs and sliders, resolve their keymap
+//! themselves while they have keyboard focus or were the last thing
+//! pressed. For shortcuts that work from anywhere, the app subscribes with
+//! [`subscription`], stores each [`Event`] it receives, and resolves it
+//! through a component's [`Keymap`] into that component's own action. Here
+//! the app switches tabs with `Ctrl+Tab` from anywhere, while the tab list
+//! keeps its arrow keys for when it has focus.
 //!
 //! ```no_run
 //! # #[cfg(feature = "tabs")]
@@ -28,9 +32,9 @@
 //!
 //! impl App {
 //!     fn new() -> Self {
-//!         let keymap = tabs::default_keymap()
-//!             .unbind(&Chord::named(Named::ArrowLeft))
-//!             .unbind(&Chord::named(Named::ArrowRight));
+//!         let keymap = Keymap::new()
+//!             .bind(Chord::named(Named::Tab).ctrl(), Action::Next)
+//!             .bind(Chord::named(Named::Tab).ctrl().shift(), Action::Previous);
 //!         Self { tabs: tabs::State::new([tabs::tab(1, "One"), tabs::tab(2, "Two")]), keymap }
 //!     }
 //!

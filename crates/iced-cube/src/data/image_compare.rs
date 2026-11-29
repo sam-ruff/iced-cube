@@ -282,14 +282,18 @@ fn clamp_unit(value: f32) -> f32 {
 }
 
 fn measure(renderer: &Renderer, handle: &image::Handle) -> Option<Size> {
-    if let Some(size) = renderer.measure_image(handle) {
-        return Some(Size::new(size.width as f32, size.height as f32));
-    }
-    match handle {
-        image::Handle::Rgba { width, height, .. } => Some(Size::new(*width as f32, *height as f32)),
-        _ => None,
-    }
-    .filter(|size| size.width > 0.0 && size.height > 0.0)
+    let positive = |size: &Size| size.width > 0.0 && size.height > 0.0;
+    renderer
+        .measure_image(handle)
+        .map(|size| Size::new(size.width as f32, size.height as f32))
+        .filter(positive)
+        .or_else(|| match handle {
+            image::Handle::Rgba { width, height, .. } => {
+                Some(Size::new(*width as f32, *height as f32))
+            }
+            _ => None,
+        })
+        .filter(positive)
 }
 
 /// Where an image of `image` size is drawn inside `area`: as large as fits,
@@ -529,18 +533,14 @@ struct State {
     finger: Option<touch::Finger>,
     hovered: Option<Point>,
     near: bool,
-    focus: focus::State,
-    /// The last press landed on the compare, so its keys apply.
-    active: bool,
+    keys: focus::Scope,
 }
 
 impl<Message> ImageCompare<'_, Message> {
-    /// Whether shortcuts move the divider: it can be dragged, and the
-    /// compare has keyboard focus or was the last thing pressed.
-    fn keys_apply(&self, state: &State, frames: &Frames) -> bool {
-        self.on_divider.is_some()
-            && self.divider_x(frames).is_some()
-            && (state.active || state.focus.is_focused())
+    /// Whether the compare takes keyboard focus and keys: its divider shows
+    /// and can be dragged.
+    fn is_focusable(&self, frames: &Frames) -> bool {
+        self.on_divider.is_some() && self.divider_x(frames).is_some()
     }
 
     fn frames(&self, renderer: &Renderer, bounds: Rectangle) -> (Frames, Size) {
@@ -756,7 +756,7 @@ impl<Message> Widget<Message, Theme, Renderer> for ImageCompare<'_, Message> {
 
         // Images draw above quads within a layer, so marks go in their own.
         renderer.with_layer(bounds, |renderer| {
-            if state.focus.is_focused() {
+            if state.keys.is_focused() && self.is_focusable(&frames) {
                 // Drawn on the frame's edge, so the layer never clips it.
                 let target = frames.after.shrink(focus::RING_OUTSET);
                 focus::draw_ring(renderer, theme, target, 0.0);
@@ -836,23 +836,19 @@ impl<Message> Widget<Message, Theme, Renderer> for ImageCompare<'_, Message> {
         let state = tree.state.downcast_mut::<State>();
         let (frames, image) = self.frames(renderer, layout.bounds());
         let before = state.dragging;
-        let keyed = (state.focus.is_focused(), state.active);
-        let _ = state.focus.update(event);
-        match event {
-            Event::Mouse(mouse::Event::ButtonPressed(_)) => {
-                state.active = cursor.is_over(layout.bounds());
-            }
-            Event::Touch(touch::Event::FingerPressed { position, .. }) => {
-                state.active = layout.bounds().contains(*position);
-            }
-            _ => {}
-        }
-        if (state.focus.is_focused(), state.active) != keyed {
+        let keyed = if self.is_focusable(&frames) {
+            state.keys.update(event, cursor, layout.bounds())
+        } else {
+            state.keys.release()
+        };
+        if keyed {
             shell.request_redraw();
         }
         match event {
             Event::Keyboard(keyboard::Event::KeyPressed { key, modifiers, .. })
-                if self.keys_apply(state, &frames) =>
+                if self.is_focusable(&frames)
+                    && state.keys.has_keys()
+                    && !shell.is_event_captured() =>
             {
                 if let Some(action) = self.keymap.resolve(key, *modifiers) {
                     let divider = action.apply(self.divider);
@@ -966,9 +962,11 @@ impl<Message> Widget<Message, Theme, Renderer> for ImageCompare<'_, Message> {
         operation: &mut dyn iced::advanced::widget::Operation,
     ) {
         let (frames, _) = self.frames(renderer, layout.bounds());
-        if self.on_divider.is_some() && self.divider_x(&frames).is_some() {
-            let state = tree.state.downcast_mut::<State>();
-            focus::report(operation, None, frames.after, &mut state.focus);
+        let state = tree.state.downcast_mut::<State>();
+        if self.is_focusable(&frames) {
+            focus::report(operation, None, frames.after, &mut state.keys);
+        } else {
+            let _ = state.keys.release();
         }
     }
 
@@ -985,6 +983,9 @@ impl<Message> Widget<Message, Theme, Renderer> for ImageCompare<'_, Message> {
         let state = tree.state.downcast_mut::<State>();
         let bounds = layout.bounds();
         let (frames, _) = self.frames(renderer, bounds);
+        if !self.is_focusable(&frames) {
+            let _ = state.keys.release();
+        }
         const KIND: &str = "iced_cube::image_compare";
         let mode = match self.shown() {
             None => "single",
@@ -1037,7 +1038,7 @@ impl<Message> Widget<Message, Theme, Renderer> for ImageCompare<'_, Message> {
             });
             // After the divider, at the same bounds, so they merge.
             if enabled {
-                focus::report(operation, None, frames.after, &mut state.focus);
+                focus::report(operation, None, frames.after, &mut state.keys);
             }
         });
     }
