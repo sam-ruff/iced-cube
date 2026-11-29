@@ -25,6 +25,8 @@ api:
     description: "A timed entry between two instants, or one covering whole days. Chain .tone(Tone), .tag(\"work\"), .repeat(Repeat), .location(\"Room 4\") and .notes(text), and read them back with location_of() and notes_of()."
   - name: ".icon(glyph) / .icon_label(text) / .emphasis(Emphasis) / .locked(bool)"
     description: "Marks an entry's status in every view: a small muted icon before its time or title, never cut off, with a tooltip; Solid, Outlined, Struck, Faded or Hatched; and a lock that stops the calendar's own drags and Delete key."
+  - name: ".movable(bool) / .removable(bool) / is_movable() / is_removable() / state.can_move(&entry) / state.can_remove(&entry)"
+    description: "Lets an entry be moved but not removed, or removed but not moved. Both are on by default, and locked turns both off. movable covers every drag, resize and Event::Reschedule or MoveDays; removable covers the Delete key and Event::Delete. The state's can_move and can_remove also take Allow into account."
   - name: ".colour(Color) / colour_of() / paint_of()"
     description: "Draws an entry in a colour of the app's own, such as its calendar's, instead of its Tone, in every view and theme. Its washes, outline, stripes and selected fill come from that colour the same way as from a tone, and text on it is moved towards whatever reads. paint_of() gives the Paint it is drawn in."
   - name: ".with_proposals(bool) / Output::Proposed / Event::Confirm / Event::Discard / state.pending()"
@@ -142,7 +144,7 @@ Normally a drag or the Delete key changes the entries at once and reports `Outpu
 
 ## Status at a glance
 
-An entry can say how it stands without words in its title. `.emphasis(...)` draws it `Outlined` (tentative or unanswered), `Struck` (declined), `Faded` (cancelled) or `Hatched` (private or busy), and `.icon(glyph)` puts a small muted glyph before its time or title, which is never cut off, with `.icon_label(...)` as its tooltip. `.locked(true)` lets an entry be selected and opened while the calendar's own drags and Delete key leave it alone; the app can still change it.
+An entry can say how it stands without words in its title. `.emphasis(...)` draws it `Outlined` (tentative or unanswered), `Struck` (declined), `Faded` (cancelled) or `Hatched` (private or busy), and `.icon(glyph)` puts a small muted glyph before its time or title, which is never cut off, with `.icon_label(...)` as its tooltip. `.locked(true)` lets an entry be selected and opened while the calendar's own drags and Delete key leave it alone; the app can still change it. To keep only one of those, `.movable(false)` stops the drags and resizes but still lets the Delete key remove the entry, such as for an invitation whose time is the organiser's to change, and `.removable(false)` keeps the entry from being deleted while it can still be dragged. `state.can_move(&entry)` and `state.can_remove(&entry)` combine these with `Allow`, for an app that shows its own Delete or Move buttons.
 
 ## The entry form
 

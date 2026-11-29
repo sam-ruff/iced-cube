@@ -1007,7 +1007,7 @@ crate::stories! {
     }
     CalendarStatus => calendar::status {
         id: "calendar/status", component: "calendar", title: "Status at a glance",
-        description: "Entries marked by how they stand: an unanswered invitation outlined with a mail icon, a declined one struck through, private time hatched and locked, a cancelled one faded. Hover an icon for what it means. Locked entries open but never move.",
+        description: "Entries marked by how they stand: an unanswered invitation outlined with a mail icon, a declined one struck through, private time hatched and locked, a cancelled one faded. Hover an icon for what it means. Locked entries open but never move or go; the invitation cannot be dragged but Delete removes it.",
         file: "calendar/status.rs", height: 480,
     }
     CalendarColours => calendar::colours {

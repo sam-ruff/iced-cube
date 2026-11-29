@@ -122,9 +122,7 @@ pub(super) fn targets(state: &State, row: usize, fitted: &layout::Fitted) -> Vec
                 days: bar.days(),
                 lane: bar.lane,
                 occurrence: bar.occurrence,
-                movable: state.allow().reschedule
-                    && !entry.is_locked()
-                    && !state.is_preview(entry.id()),
+                movable: state.can_move(entry) && !state.is_preview(entry.id()),
             })
         })
         .collect()

@@ -551,7 +551,7 @@ struct Placed {
     paint: Paint,
     look: style::Look,
     /// Held and pressed, but never moved or resized.
-    locked: bool,
+    fixed: bool,
 }
 
 /// The hours of `days` with their timed entries.
@@ -628,7 +628,7 @@ fn hours<'a, Message: Clone + 'a>(
                 block,
                 paint,
                 look,
-                locked: entry.is_locked() || look.preview,
+                fixed: !entry.is_movable() || look.preview,
             });
         }
     }
@@ -774,7 +774,7 @@ fn grab(placed: &[Placed], hit: Hit, first_minute: u16) -> Option<Grab> {
             day,
             anchor: minutes,
         }),
-        Hit::Block { index, .. } if placed.get(index)?.locked => Some(Grab::Hold { index }),
+        Hit::Block { index, .. } if placed.get(index)?.fixed => Some(Grab::Hold { index }),
         Hit::Block {
             index,
             edge: Some(edge),
@@ -1311,7 +1311,7 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for Hours<'_, Message> {
                 index,
                 edge: Some(_),
             } if self.allow.reschedule
-                && self.placed.get(index).is_some_and(|placed| !placed.locked) =>
+                && self.placed.get(index).is_some_and(|placed| !placed.fixed) =>
             {
                 mouse::Interaction::ResizingVertically
             }
@@ -1579,7 +1579,7 @@ mod tests {
                     block,
                     paint: Paint::default(),
                     look: style::Look::default(),
-                    locked: false,
+                    fixed: false,
                 });
             }
         }
@@ -2261,11 +2261,11 @@ mod tests {
     }
 
     #[test]
-    fn a_locked_block_is_only_held() {
+    fn a_fixed_block_is_only_held() {
         let entries = entries();
         let mut placed = placed(&entries);
         let stand_up = index_of(&placed, 1, 1);
-        placed[stand_up].locked = true;
+        placed[stand_up].fixed = true;
         for edge in [None, Some(Edge::Top), Some(Edge::Bottom)] {
             assert_eq!(
                 grab(

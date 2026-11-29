@@ -127,6 +127,8 @@ pub struct Entry {
     marker: Option<Box<Marker>>,
     emphasis: Emphasis,
     locked: bool,
+    movable: bool,
+    removable: bool,
 }
 
 /// `text` without the space around it, or `None` when nothing is left.
@@ -164,6 +166,8 @@ impl Entry {
             marker: None,
             emphasis: Emphasis::Solid,
             locked: false,
+            movable: true,
+            removable: true,
         }
     }
 
@@ -194,8 +198,30 @@ impl Entry {
     /// A locked entry can be selected and opened, but the calendar's own
     /// gestures and shortcuts never move, resize or remove it. The app
     /// can still change it with [`Event::Insert`](super::Event::Insert).
+    /// It is both not [`movable`](Entry::movable) and not
+    /// [`removable`](Entry::removable), whatever those are set to.
     pub fn locked(mut self, locked: bool) -> Self {
         self.locked = locked;
+        self
+    }
+
+    /// Whether the calendar's own drags and shortcuts may move or resize
+    /// the entry: dragging it in any view, its edges in the hours, and
+    /// [`Event::Reschedule`](super::Event::Reschedule) and
+    /// [`Event::MoveDays`](super::Event::MoveDays). On by default. Turning
+    /// it off leaves the entry removable, such as for an invitation that
+    /// can be deleted but not rescheduled.
+    pub fn movable(mut self, movable: bool) -> Self {
+        self.movable = movable;
+        self
+    }
+
+    /// Whether the calendar's Delete shortcut and
+    /// [`Event::Delete`](super::Event::Delete) may remove the entry. On by
+    /// default. Turning it off leaves the entry movable. The app can still
+    /// remove it with [`Event::Remove`](super::Event::Remove).
+    pub fn removable(mut self, removable: bool) -> Self {
+        self.removable = removable;
         self
     }
 
@@ -313,6 +339,18 @@ impl Entry {
 
     pub fn is_locked(&self) -> bool {
         self.locked
+    }
+
+    /// Whether the entry may be moved or resized: it is
+    /// [`movable`](Entry::movable) and not [`locked`](Entry::locked).
+    pub fn is_movable(&self) -> bool {
+        self.movable && !self.locked
+    }
+
+    /// Whether the entry may be removed: it is
+    /// [`removable`](Entry::removable) and not [`locked`](Entry::locked).
+    pub fn is_removable(&self) -> bool {
+        self.removable && !self.locked
     }
 }
 
@@ -713,6 +751,41 @@ mod tests {
     }
 
     #[test]
+    fn moving_and_removing_default_on_and_a_lock_turns_both_off() {
+        let entry = meeting(1, 3, 9);
+        assert!(entry.is_movable() && entry.is_removable());
+        let fixed = entry.clone().movable(false);
+        assert!(!fixed.is_movable() && fixed.is_removable());
+        let kept = entry.clone().removable(false);
+        assert!(kept.is_movable() && !kept.is_removable());
+        let locked = entry.clone().locked(true);
+        assert!(!locked.is_movable() && !locked.is_removable());
+        assert_ne!(fixed, entry);
+        assert_ne!(kept, entry);
+        assert_eq!(fixed.movable(true), entry);
+    }
+
+    #[test]
+    fn a_colour_of_its_own_paints_the_entry_instead_of_its_tone() {
+        let teal = Color::from_rgb8(0x0f, 0x76, 0x6e);
+        let entry = meeting(1, 3, 9).tone(Tone::Success);
+        assert_eq!(entry.colour_of(), None);
+        assert_eq!(entry.paint_of(), Paint::Tone(Tone::Success));
+
+        let coloured = entry.clone().colour(teal);
+        assert_eq!(coloured.colour_of(), Some(teal));
+        assert_eq!(coloured.paint_of(), Paint::Colour(teal));
+        assert_eq!(coloured.tone_of(), Tone::Success);
+        assert_ne!(coloured, entry);
+        assert_eq!(coloured.clone(), coloured);
+        assert_eq!(coloured.colour(None), entry);
+
+        assert_eq!(Paint::default(), Paint::Tone(Tone::Primary));
+        assert_eq!(Paint::from(Tone::Warning), Paint::Tone(Tone::Warning));
+        assert_eq!(Paint::from(teal), Paint::Colour(teal));
+    }
+
+    #[test]
     fn occurrences_overlap_the_range_and_come_in_order() {
         let entries = Entries::utc().with([
             meeting(1, 5, 9),
@@ -742,26 +815,6 @@ mod tests {
             (date(2026, 11, 3), date(2026, 11, 3))
         );
         assert_eq!(occurrence.duration(), SignedDuration::from_hours(2));
-    }
-
-    #[test]
-    fn a_colour_of_its_own_paints_the_entry_instead_of_its_tone() {
-        let teal = Color::from_rgb8(0x0f, 0x76, 0x6e);
-        let entry = meeting(1, 3, 9).tone(Tone::Success);
-        assert_eq!(entry.colour_of(), None);
-        assert_eq!(entry.paint_of(), Paint::Tone(Tone::Success));
-
-        let coloured = entry.clone().colour(teal);
-        assert_eq!(coloured.colour_of(), Some(teal));
-        assert_eq!(coloured.paint_of(), Paint::Colour(teal));
-        assert_eq!(coloured.tone_of(), Tone::Success);
-        assert_ne!(coloured, entry);
-        assert_eq!(coloured.clone(), coloured);
-        assert_eq!(coloured.colour(None), entry);
-
-        assert_eq!(Paint::default(), Paint::Tone(Tone::Primary));
-        assert_eq!(Paint::from(Tone::Warning), Paint::Tone(Tone::Warning));
-        assert_eq!(Paint::from(teal), Paint::Colour(teal));
     }
 
     #[test]

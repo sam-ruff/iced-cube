@@ -173,15 +173,18 @@ pub enum Event {
     /// An occurrence dragged by whole days, as in the month view and the
     /// strip of whole-day entries. A timed entry keeps its time of day and
     /// a whole-day entry its length in days. A repeating entry moves as a
-    /// whole.
+    /// whole. Like [`Reschedule`](Event::Reschedule), it is limited by
+    /// [`Allow`] and by entries that are locked or not
+    /// [`movable`](Entry::movable).
     MoveDays {
         entry: EntryId,
         start: Timestamp,
         days: i32,
     },
     /// The user asked to remove an entry, such as with the Delete key.
-    /// Like the drags, it is limited by [`Allow`] and locked entries, and
-    /// only proposed when [`with_proposals`](State::with_proposals) is on.
+    /// It is limited by [`Allow`] and by entries that are locked or not
+    /// [`removable`](Entry::removable), and only proposed when
+    /// [`with_proposals`](State::with_proposals) is on.
     Delete(EntryId),
     /// Applies the change waiting in [`State::pending`].
     Confirm,
@@ -403,6 +406,20 @@ impl State {
         self.allow
     }
 
+    /// Whether the calendar's own drags and shortcuts may move or resize
+    /// `entry`: the calendar allows rescheduling and the entry is
+    /// [`movable`](Entry::is_movable).
+    pub fn can_move(&self, entry: &Entry) -> bool {
+        self.allow.reschedule && entry.is_movable()
+    }
+
+    /// Whether the calendar's own Delete shortcut may remove `entry`: the
+    /// calendar allows removing and the entry is
+    /// [`removable`](Entry::is_removable).
+    pub fn can_remove(&self, entry: &Entry) -> bool {
+        self.allow.remove && entry.is_removable()
+    }
+
     pub fn entries(&self) -> &Entries {
         &self.entries
     }
@@ -614,7 +631,7 @@ impl State {
             }
             Event::Delete(id) => {
                 let entry = self.entries.get(id)?;
-                if !self.allow.remove || entry.is_locked() {
+                if !self.can_remove(entry) {
                     return None;
                 }
                 if !self.proposals {
@@ -671,7 +688,7 @@ impl State {
     /// on. A selection on the entry follows to the start in `follow`.
     fn change(&mut self, moved: Entry, follow: Option<Timestamp>) -> Option<Output> {
         let before = self.entries.get(moved.id())?;
-        if !self.allow.reschedule || before.is_locked() || *before == moved {
+        if !self.can_move(before) || *before == moved {
             return None;
         }
         if !self.proposals {
@@ -950,7 +967,7 @@ impl Action {
                 .then_some(Event::Activate),
             Action::Remove => state
                 .selected_entry()
-                .filter(|entry| state.allow().remove && !entry.is_locked())
+                .filter(|entry| state.can_remove(entry))
                 .map(|entry| Event::Delete(entry.id())),
             Action::Close => state.selection().map(|_| Event::Clear),
         }
@@ -1968,6 +1985,81 @@ mod tests {
             Some(Output::Opened { .. })
         ));
         assert!(state.update(Event::Remove(EntryId(5))).is_some());
+    }
+
+    #[test]
+    fn moving_and_removing_are_allowed_one_by_one_for_each_entry() {
+        for locked in [false, true] {
+            for movable in [false, true] {
+                for removable in [false, true] {
+                    for allow in [
+                        Allow::ALL,
+                        Allow::NONE,
+                        Allow {
+                            reschedule: false,
+                            ..Allow::ALL
+                        },
+                        Allow {
+                            remove: false,
+                            ..Allow::ALL
+                        },
+                    ] {
+                        let case = format!(
+                            "locked {locked} movable {movable} removable {removable} {allow:?}"
+                        );
+                        let made = meeting(5, 19, 16)
+                            .locked(locked)
+                            .movable(movable)
+                            .removable(removable);
+                        let moves = !locked && movable && allow.reschedule;
+                        let removes = !locked && removable && allow.remove;
+                        assert_eq!(made.is_movable(), !locked && movable, "{case}");
+                        assert_eq!(made.is_removable(), !locked && removable, "{case}");
+
+                        let mut state = state().with_allow(allow);
+                        let _ = state.update(Event::Insert(made));
+                        let _ = state.update(Event::Press(entry(5, 19, 16)));
+                        let Some(shown) = state.selected_entry().cloned() else {
+                            panic!("{case}: not selected");
+                        };
+                        assert_eq!(state.can_move(&shown), moves, "{case}");
+                        assert_eq!(state.can_remove(&shown), removes, "{case}");
+                        assert_eq!(
+                            Action::Remove.event(&state),
+                            removes.then_some(Event::Delete(EntryId(5))),
+                            "{case}"
+                        );
+
+                        let dragged = state.update(Event::MoveDays {
+                            entry: EntryId(5),
+                            start: at(19, 16),
+                            days: 1,
+                        });
+                        assert_eq!(dragged.is_some(), moves, "{case}: by days");
+                        let resized = state.update(Event::Reschedule {
+                            entry: EntryId(5),
+                            start: if moves { at(20, 16) } else { at(19, 16) },
+                            to: (at(21, 16), at(21, 18)),
+                        });
+                        assert_eq!(resized.is_some(), moves, "{case}: rescheduled");
+                        let expected = if moves {
+                            When::timed(at(21, 16), at(21, 18))
+                        } else {
+                            When::timed(at(19, 16), at(19, 17))
+                        };
+                        assert_eq!(when_of(&state, 5), Some(expected), "{case}");
+
+                        let deleted = state.update(Event::Delete(EntryId(5)));
+                        assert_eq!(deleted.is_some(), removes, "{case}: deleted");
+                        assert_eq!(when_of(&state, 5).is_none(), removes, "{case}");
+
+                        // The app's own events always apply.
+                        let _ = state.update(Event::Insert(meeting(5, 19, 16).locked(true)));
+                        assert!(state.update(Event::Remove(EntryId(5))).is_some(), "{case}");
+                    }
+                }
+            }
+        }
     }
 
     #[test]
