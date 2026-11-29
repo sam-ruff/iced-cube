@@ -5,7 +5,7 @@ use iced::widget::{button, container};
 use iced::{Background, Border, Color, Shadow};
 
 use super::entry::{Emphasis, Paint, Tone};
-use crate::theme::{Tokens, fade, mix, on, radius, readable};
+use crate::theme::{Tokens, contrast, fade, mix, on, radius, readable};
 
 /// The colour a [`Tone`] stands for.
 pub fn tone(tokens: &Tokens, tone: Tone) -> Color {
@@ -18,12 +18,30 @@ pub fn tone(tokens: &Tokens, tone: Tone) -> Color {
     }
 }
 
-/// The colour a [`Paint`] stands for: its tone's, or its own made opaque.
+/// The contrast a colour of the app's own keeps against the background, so
+/// its stripe, outline and dots never vanish into the page. It is low on
+/// purpose: a pale calendar colour keeps its hue, and only one too close
+/// to the page to see, such as white on white, is moved.
+pub const MARK_CONTRAST: f32 = 1.5;
+
+/// The colour a [`Paint`] stands for: its tone's, or its own made opaque
+/// and, where it is too close to the background to see, moved just far
+/// enough towards the foreground to reach [`MARK_CONTRAST`].
 pub fn paint(tokens: &Tokens, paint: impl Into<Paint>) -> Color {
     match paint.into() {
         Paint::Tone(entry_tone) => tone(tokens, entry_tone),
-        Paint::Colour(colour) => Color { a: 1.0, ..colour },
+        Paint::Colour(colour) => visible(Color { a: 1.0, ..colour }, tokens.background),
     }
+}
+
+/// `colour`, moved towards near-black or near-white, whichever stands out
+/// from `background`, until it reaches [`MARK_CONTRAST`].
+fn visible(colour: Color, background: Color) -> Color {
+    let towards = on(background);
+    (0..=20)
+        .map(|step| mix(colour, towards, step as f32 / 20.0))
+        .find(|candidate| contrast(*candidate, background) >= MARK_CONTRAST)
+        .unwrap_or(towards)
 }
 
 /// `text` for drawing on `background` in an entry painted `with`. The
@@ -898,6 +916,28 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn marks_in_a_colour_of_its_own_stay_visible_on_the_page() {
+        for theme in [light(), dark()] {
+            let tokens = Tokens::of(&theme);
+            for colour in calendar_colours() {
+                let drawn = paint(&tokens, colour);
+                let ratio = contrast(drawn, tokens.background);
+                assert!(ratio >= MARK_CONTRAST - 0.01, "{colour:?}: {ratio}");
+                let outlined = marked(&tokens, colour, look(Emphasis::Outlined), Status::Active);
+                assert_eq!(outlined.border, drawn);
+                assert_eq!(outlined.chip.stripe, drawn);
+                // A colour that already stands out is drawn as given.
+                if contrast(colour, tokens.background) >= MARK_CONTRAST {
+                    assert_eq!(drawn, colour);
+                }
+            }
+        }
+        let white = Color::WHITE;
+        assert_ne!(paint(&Tokens::of(&light()), white), white);
+        assert_eq!(paint(&Tokens::of(&dark()), white), white);
     }
 
     #[test]

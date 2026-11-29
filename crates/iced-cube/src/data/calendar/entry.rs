@@ -246,8 +246,10 @@ impl Entry {
 
     /// A colour of the app's own, such as the colour of the calendar the
     /// entry belongs to, drawn instead of its [`Tone`] in every view and
-    /// theme. Text on it is kept readable, and its alpha is ignored.
-    /// `None` goes back to the tone.
+    /// theme. Its alpha is ignored, a colour too close to the background
+    /// to see is moved until its marks show, and text on it is kept
+    /// readable; see [`style::paint`](super::style::paint). `None` goes
+    /// back to the tone.
     pub fn colour(mut self, colour: impl Into<Option<Color>>) -> Self {
         self.colour = colour.into().map(Custom);
         self

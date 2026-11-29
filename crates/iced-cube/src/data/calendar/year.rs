@@ -93,6 +93,11 @@ fn busy(state: &State, first: Date) -> BTreeMap<Date, Busy> {
             .shown()
             .get(occurrence.entry)
             .map_or(Paint::Tone(Tone::Primary), Entry::paint_of);
+        // Colours are drawn opaque, so two that differ only in alpha match.
+        let paint = match paint {
+            Paint::Colour(colour) => Paint::Colour(iced::Color { a: 1.0, ..colour }),
+            tone => tone,
+        };
         let (from, to) = occurrence.dates(time_zone);
         let mut date = from.max(first);
         while date <= to.min(last) {
@@ -264,7 +269,7 @@ mod tests {
         let day = date(2026, 6, 18);
         let state = State::new(day).with_entries(Entries::utc().with([
             Entry::all_day(EntryId(1), "One", day, date(2026, 6, 19)).colour(teal),
-            Entry::all_day(EntryId(2), "Two", day, day).colour(teal),
+            Entry::all_day(EntryId(2), "Two", day, day).colour(iced::Color { a: 0.5, ..teal }),
             Entry::all_day(EntryId(3), "Three", date(2026, 6, 19), date(2026, 6, 19)),
         ]));
         let busy = busy(&state, date(2026, 6, 1));

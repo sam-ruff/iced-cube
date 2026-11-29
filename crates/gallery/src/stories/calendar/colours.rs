@@ -39,6 +39,9 @@ impl Default for Example {
             Entry::new(EntryId(6), "Focus time", at(19, 9, 0), at(19, 11, 0))
                 .colour(WORK)
                 .emphasis(Emphasis::Hatched),
+            // White would vanish on a light page, so it is drawn just dark
+            // enough to see; on a dark page it stays white.
+            Entry::new(EntryId(9), "Gym", at(20, 10, 0), at(20, 11, 0)).colour(Color::WHITE),
             Entry::all_day(EntryId(7), "Holiday", date(2026, 6, 15), date(2026, 6, 16))
                 .colour(HOME),
             Entry::all_day(
