@@ -624,7 +624,8 @@ fn hours<'a, Message: Clone + 'a>(
             #[cfg(feature = "icedwright")]
             let block_view = super::parts::annotate_entry(
                 block_view,
-                entry.title(),
+                state,
+                entry,
                 look.selected,
                 on_event.is_some(),
             );

@@ -255,7 +255,7 @@ fn rows<'a, Message: Clone + 'a>(
             .id(entry_id(occurrence.entry, occurrence.start))
             .width(Length::Fill);
         #[cfg(feature = "icedwright")]
-        let row = super::parts::annotate_entry(row, entry.title(), selected, on_event.is_some());
+        let row = super::parts::annotate_entry(row, state, entry, selected, on_event.is_some());
         rows = rows.push(row);
     }
     rows

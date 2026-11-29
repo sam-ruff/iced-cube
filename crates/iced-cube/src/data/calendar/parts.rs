@@ -175,26 +175,46 @@ pub fn entry_id(entry: EntryId, start: Timestamp) -> widget::Id {
 }
 
 /// Reports an entry's chip, bar, block or row as a button named by its
-/// title. Its double presses are counted on the app's clock.
+/// title, with a colour of its own as `colour` (`#rrggbb`) and `movable`
+/// or `removable` set to `false` when the calendar may not move or remove
+/// it. Its double presses are counted on the app's clock.
 #[cfg(feature = "icedwright")]
 pub(super) fn annotate_entry<'a, Message: 'a>(
     element: impl Into<Element<'a, Message>>,
-    title: &str,
+    state: &State,
+    entry: &Entry,
     selected: bool,
     enabled: bool,
 ) -> Element<'a, Message> {
     let mut annotated = icedwright_probe::semantic(element)
         .role(icedwright_probe::role::Button)
-        .name(title.to_owned())
+        .name(entry.title().to_owned())
         .click_clock(icedwright_probe::ClickClock::Probe)
         .component("iced_cube::calendar");
     if selected {
         annotated = annotated.prop("selected", "true");
     }
+    if let Some(colour) = entry.colour_of() {
+        annotated = annotated.prop("colour", hex(colour));
+    }
+    if !state.can_move(entry) {
+        annotated = annotated.prop("movable", "false");
+    }
+    if !state.can_remove(entry) {
+        annotated = annotated.prop("removable", "false");
+    }
     if !enabled {
         annotated = annotated.disabled(true);
     }
     annotated.into()
+}
+
+/// A colour as `#rrggbb`, leaving out its alpha as entries are drawn
+/// opaque.
+#[cfg(feature = "icedwright")]
+pub(super) fn hex(colour: Color) -> String {
+    let [red, green, blue, _] = colour.into_rgba8();
+    format!("#{red:02x}{green:02x}{blue:02x}")
 }
 
 /// The id of a day's cell in the month, or its heading over the hours,
@@ -406,7 +426,7 @@ pub(super) fn chip<'a, Message: Clone + 'a>(
         .width(Length::Fill)
         .into();
     #[cfg(feature = "icedwright")]
-    let chip = annotate_entry(chip, entry.title(), look.selected, on_event.is_some());
+    let chip = annotate_entry(chip, state, entry, look.selected, on_event.is_some());
     chip
 }
 
@@ -459,7 +479,7 @@ pub(super) fn line<'a, Message: Clone + 'a>(
         .width(Length::Fill)
         .into();
     #[cfg(feature = "icedwright")]
-    let line = annotate_entry(line, entry.title(), look.selected, on_event.is_some());
+    let line = annotate_entry(line, state, entry, look.selected, on_event.is_some());
     line
 }
 

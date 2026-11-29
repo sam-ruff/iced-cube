@@ -1036,14 +1036,14 @@ impl<'a, Message: Clone + 'a> Editor<'a, Message> {
                 .into()
         });
         let repeat = shows(Part::Repeat).then(|| {
-            select(&Repeats::ALL[..], Some(state.repeats()))
+            let menu = select(&Repeats::ALL[..], Some(state.repeats()))
                 .width(Length::Fill)
                 .on_select_maybe(
                     on_event
                         .clone()
                         .map(|handler| move |repeats| handler(Event::Repeats(repeats))),
-                )
-                .into()
+                );
+            named_menu(menu, "Repeats")
         });
         let colour = shows(Part::Colour).then(|| colour_menu(state, &on_event));
         let location = shows(Part::Location).then(|| {
@@ -1108,18 +1108,43 @@ fn named<'a, Message: 'a>(
     label: &'a str,
     content: impl Into<Element<'a, Message>>,
 ) -> Element<'a, Message> {
-    let label = text(label)
+    read_row(label, content, None)
+}
+
+/// A [`named`] row, reported as read-only content named by `label`, with
+/// the entry's own `colour` as `#rrggbb` when it has one.
+fn read_row<'a, Message: 'a>(
+    label: &'a str,
+    content: impl Into<Element<'a, Message>>,
+    colour: Option<Color>,
+) -> Element<'a, Message> {
+    let name = text(label)
         .size(text_size::SM)
         .wrapping(text::Wrapping::None)
         .style(|theme: &Theme| text::Style {
             color: Some(Tokens::of(theme).muted_foreground),
         });
-    row![
-        container(label).width(Length::Fixed(READ_NAME_WIDTH)),
+    let row: Element<'a, Message> = row![
+        container(name).width(Length::Fixed(READ_NAME_WIDTH)),
         content.into()
     ]
     .spacing(space::SM)
-    .into()
+    .into();
+    #[cfg(feature = "icedwright")]
+    let row = {
+        let mut annotated = icedwright_probe::semantic(row)
+            .role(icedwright_probe::role::Group)
+            .name(label)
+            .readonly(true)
+            .component("iced_cube::calendar");
+        if let Some(colour) = colour {
+            annotated = annotated.prop("colour", super::parts::hex(colour));
+        }
+        annotated.into()
+    };
+    #[cfg(not(feature = "icedwright"))]
+    let _ = colour;
+    row
 }
 
 /// A date as the read-only form shows it.
@@ -1182,17 +1207,22 @@ fn repeat_text(state: &State) -> Option<String> {
 /// is left out.
 fn shown<'a, Message: 'a>(state: &'a State, without: &[Part]) -> Fields<'a, Message> {
     let shows = |part| !without.contains(&part);
-    let title = match state.title().trim() {
-        "" => UNTITLED,
-        title => title,
+    let title = read_title(state);
+    let heading = || -> Element<'a, Message> {
+        let heading = text(title)
+            .size(text_size::LG)
+            .font(theme::semibold())
+            .width(Length::Fill)
+            .style(|theme: &Theme| text::Style {
+                color: Some(Tokens::of(theme).foreground),
+            });
+        #[cfg(feature = "icedwright")]
+        let heading = icedwright_probe::semantic(heading)
+            .role(icedwright_probe::role::Heading)
+            .name(title)
+            .component("iced_cube::calendar");
+        heading.into()
     };
-    let title = text(title.to_owned())
-        .size(text_size::LG)
-        .font(theme::semibold())
-        .width(Length::Fill)
-        .style(|theme: &Theme| text::Style {
-            color: Some(Tokens::of(theme).foreground),
-        });
     let (start, end) = span_text(state);
     let (starts, ends) = match (shows(Part::Starts), shows(Part::Ends), end) {
         // Only the start is wanted: say when the entry begins.
@@ -1212,7 +1242,7 @@ fn shown<'a, Message: 'a>(state: &'a State, without: &[Part]) -> Fields<'a, Mess
     let location = state.location().trim().to_owned();
     let notes = state.notes();
     Fields {
-        title: shows(Part::Title).then(|| title.into()),
+        title: shows(Part::Title).then(heading),
         all_day: None,
         starts,
         ends,
@@ -1225,12 +1255,20 @@ fn shown<'a, Message: 'a>(state: &'a State, without: &[Part]) -> Fields<'a, Mess
             let shown = row![swatch(&colour), value(colour.to_string())]
                 .spacing(space::SM)
                 .align_y(Alignment::Center);
-            named("Colour", shown)
+            read_row("Colour", shown, state.colour())
         }),
         location: (shows(Part::Location) && !location.is_empty())
             .then(|| named("Where", value(location))),
         notes: (shows(Part::Notes) && !notes.trim().is_empty())
             .then(|| named("Notes", value(notes))),
+    }
+}
+
+/// The title a read-only form shows: the entry's, or "(No title)".
+fn read_title(state: &State) -> &str {
+    match state.title().trim() {
+        "" => UNTITLED,
+        title => title,
     }
 }
 
@@ -1269,7 +1307,7 @@ fn colour_menu<'a, Message: Clone + 'a>(
         .into_iter()
         .chain(Tone::ALL.into_iter().map(Choice::Tone))
         .collect();
-    select(colours, Some(chosen(state)))
+    let menu = select(colours, Some(chosen(state)))
         .width(Length::Fill)
         .leading(|choice: &Choice| Some(swatch(choice)))
         .on_select_maybe(on_event.clone().map(|handler| {
@@ -1279,8 +1317,25 @@ fn colour_menu<'a, Message: Clone + 'a>(
                     Choice::Custom(colour, _) => Event::Colour(Some(colour)),
                 })
             }
-        }))
-        .into()
+        }));
+    named_menu(menu, "Colour")
+}
+
+/// A menu of the form, reported under `name` as it shows no label.
+fn named_menu<'a, Message: 'a>(
+    menu: impl Into<Element<'a, Message>>,
+    name: &'static str,
+) -> Element<'a, Message> {
+    #[cfg(feature = "icedwright")]
+    return icedwright_probe::semantic(menu)
+        .name(name)
+        .component("iced_cube::calendar")
+        .into();
+    #[cfg(not(feature = "icedwright"))]
+    {
+        let _ = name;
+        menu.into()
+    }
 }
 
 type Handler<'a, Message> = Option<std::rc::Rc<dyn Fn(Event) -> Message + 'a>>;
@@ -1292,8 +1347,10 @@ fn send<Message>(handler: &Handler<'_, Message>, event: Event) -> Option<Message
 impl<'a, Message: Clone + 'a> From<Editor<'a, Message>> for Element<'a, Message> {
     fn from(editor: Editor<'a, Message>) -> Self {
         if editor.read_only {
+            #[cfg(feature = "icedwright")]
+            let title = read_title(editor.state);
             let Fields {
-                title,
+                title: heading,
                 starts,
                 ends,
                 repeat,
@@ -1302,14 +1359,21 @@ impl<'a, Message: Clone + 'a> From<Editor<'a, Message>> for Element<'a, Message>
                 notes,
                 ..
             } = editor.fields();
-            return Column::with_children(
-                [title, starts, ends, repeat, colour, location, notes]
+            let form = Column::with_children(
+                [heading, starts, ends, repeat, colour, location, notes]
                     .into_iter()
                     .flatten(),
             )
             .spacing(space::MD)
-            .width(Length::Fill)
-            .into();
+            .width(Length::Fill);
+            // Named by the entry it shows, taking no input.
+            #[cfg(feature = "icedwright")]
+            let form = icedwright_probe::semantic(form)
+                .role(icedwright_probe::role::Group)
+                .name(title)
+                .readonly(true)
+                .component("iced_cube::calendar");
+            return form.into();
         }
         let Fields {
             title,
