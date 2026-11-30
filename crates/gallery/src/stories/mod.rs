@@ -1087,6 +1087,21 @@ crate::stories! {
         description: "Labelled lanes under the track show work that ran across several steps.",
         file: "timeline/lanes.rs", height: 200,
     }
+    TimelineHover => timeline::hover {
+        id: "timeline/hover", component: "timeline", title: "Hover preview",
+        description: "Moving over the track reports the step under the pointer, so the app previews it without selecting it.",
+        file: "timeline/hover.rs", height: 160,
+    }
+    TimelineTimed => timeline::timed {
+        id: "timeline/timed", component: "timeline", title: "Placed by time",
+        description: "Steps sit by when they began, with a ruler of round times below the track.",
+        file: "timeline/timed.rs", height: 180,
+    }
+    TimelineGaps => timeline::gaps {
+        id: "timeline/gaps", component: "timeline", title: "Compressed gaps",
+        description: "A ten-minute wait is drawn as three seconds with a break in the rail, so the busy steps either side stay apart.",
+        file: "timeline/gaps.rs", height: 200,
+    }
     TimelineKeyboard => timeline::keyboard {
         id: "timeline/keyboard", component: "timeline", title: "Keyboard shortcuts",
         description: "Once pressed or reached with Tab, arrow, Page, Home and End keys move through the steps, plus two added bindings.",
