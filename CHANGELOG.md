@@ -1,3 +1,10 @@
+## [0.0.19](https://github.com/sam-ruff/iced-cube/compare/v0.0.18...v0.0.19) (2026-11-30)
+
+### Features
+
+* **calendar:** entry colours, separate move/remove permissions and a read-only entry form ([#19](https://github.com/sam-ruff/iced-cube/issues/19)) ([1b1fb86](https://github.com/sam-ruff/iced-cube/commit/1b1fb86aa288d08b9106dcd657d58391a8617726))
+* icedwright support, a click counter on the app's clock, and timeline and image compare components ([#18](https://github.com/sam-ruff/iced-cube/issues/18)) ([c1f78ed](https://github.com/sam-ruff/iced-cube/commit/c1f78ede5e03c165115934c665e6830551a6455f))
+
 ## [0.0.18](https://github.com/sam-ruff/iced-cube/compare/v0.0.17...v0.0.18) (2026-11-27)
 
 ### Features
