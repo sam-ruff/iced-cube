@@ -50,7 +50,6 @@ impl Example {
         let mut content = column![
             toggle_group(&self.modes)
                 .variant(Variant::Outline)
-                .width(Length::Fill)
                 .on_event(Message::Mode),
             image_compare::image_compare(self.before.clone(), self.after.clone())
                 .mode(mode)

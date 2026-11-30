@@ -24,8 +24,8 @@ impl Default for Example {
     fn default() -> Self {
         Self {
             tabs: State::new([
-                tab(Section::Overview, "Overview"),
-                tab(Section::Activity, "Activity"),
+                tab(Section::Overview, "Home"),
+                tab(Section::Activity, "Feed"),
                 tab(Section::Settings, "Settings"),
                 tab(Section::Billing, "Billing").disabled(true),
             ]),
@@ -52,7 +52,8 @@ impl Example {
             text(body).size(14),
         ]
         .spacing(16)
-        .width(Length::Fixed(420.0))
+        .width(Length::Fill)
+        .max_width(420)
         .into()
     }
 }

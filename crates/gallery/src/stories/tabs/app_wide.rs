@@ -52,7 +52,7 @@ impl Example {
         column![
             tabs(&self.tabs).on_event(Message::Tabs),
             input("Type here, then press Ctrl+]", &self.note).on_input(Message::Note),
-            text("Ctrl+Tab, Ctrl+Shift+Tab, Ctrl+] and Ctrl+[ switch tabs from anywhere.").size(14),
+            text("Ctrl+] and Ctrl+[ switch tabs from anywhere, as Ctrl+Tab and Ctrl+Shift+Tab do on the desktop.").size(14),
         ]
         .spacing(16)
         .width(Length::Fill)

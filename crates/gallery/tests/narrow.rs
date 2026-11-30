@@ -525,3 +525,31 @@ fn reminder_cards_wrap_their_buttons_on_a_phone() {
     }
     assert!(inside(&mut ui, "Missed, 17 h 30 min late"));
 }
+
+#[test]
+fn every_tab_fits_a_phone_without_scrolling() {
+    for (story, labels) in [
+        (
+            "tabs/underline",
+            &["Home", "Feed", "Settings", "Billing"][..],
+        ),
+        ("tabs/keyboard", &["First", "Second", "Third", "Fourth"][..]),
+        ("tabs/app-wide", &["Inbox", "Drafts", "Sent"][..]),
+    ] {
+        let gallery = open(story);
+        let mut ui = render(&gallery);
+        for label in labels {
+            let bounds = ui.find(*label).map(|found| found.bounds());
+            assert!(inside(&mut ui, label), "{story}: {label} at {bounds:?}");
+        }
+    }
+}
+
+#[test]
+fn image_compare_mode_labels_fit_a_phone() {
+    let gallery = open("image-compare/modes");
+    let mut ui = render(&gallery);
+    for label in ["Side by side", "Overlay", "Slider"] {
+        assert!(inside(&mut ui, label), "{label}");
+    }
+}
