@@ -50,6 +50,6 @@ The app owns a `tabs::State` and routes events into it, then renders the view fo
 
 To keep `Ctrl+Tab` and `Ctrl+Shift+Tab` working from anywhere, subscribe with `keys::subscription()` and pass each key press to `state.key_event(&tabs::app_keymap(), &key)`, then any event it returns to `state.update`, as the "Switching from anywhere" example does. Keys the focused tab list uses never reach the subscription, so nothing switches twice. Bind more chords on `app_keymap()` to add your own.
 
-[Document tabs](../document-tabs/) also bind `Ctrl+Tab` and `Ctrl+Shift+Tab`. When both are on screen, unbind the chords from one of the keymaps, usually this one, with `tabs::default_keymap().unbind(&Chord::named(Named::Tab).ctrl()).unbind(&Chord::named(Named::Tab).ctrl().shift())`. See [Keyboard shortcuts](../../keyboard/) for other shared keys.
+[Document tabs](../document-tabs/) also bind `Ctrl+Tab` and `Ctrl+Shift+Tab`, and are routed from `keys::subscription()`. While both are on screen, stop routing `app_keymap()` to the segmented tabs, so only the document tabs hear those chords from anywhere. A focused tab list still takes them first. See [Keyboard shortcuts](../../keyboard/) for other shared keys.
 
 Use the underline variant for page sections and the pills variant for a compact switch between views of the same data.

@@ -254,8 +254,8 @@ impl keys::Action for Action {
 /// last thing pressed. Pass a changed keymap with [`Tabs::keymap`]. To
 /// switch tabs with `Ctrl+Tab` from anywhere, pass key presses to
 /// [`State::key_event`] with [`app_keymap`]. Document tabs bind `Ctrl+Tab`
-/// and `Ctrl+Shift+Tab` too, so an app routing both should unbind them here
-/// or there.
+/// and `Ctrl+Shift+Tab` too, so while both are on screen an app should route
+/// only one of them from [`keys::subscription`].
 pub fn default_keymap() -> Keymap<Action> {
     app_keymap()
         .bind(Chord::named(Named::ArrowRight), Action::Next)

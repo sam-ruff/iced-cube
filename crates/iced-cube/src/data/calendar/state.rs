@@ -1072,9 +1072,10 @@ impl keys::Action for Action {
 /// | `Delete`, `Backspace` | [`Action::Remove`] |
 /// | `Escape` | [`Action::Close`] |
 ///
-/// The arrow and page keys are shared with tabs, sliders and pagination,
-/// so on a screen with several of those resolve the calendar's keymap only
-/// while the calendar is what the user is working in.
+/// The arrow and page keys are shared with toggle groups, accordions and
+/// pagination, which apps also resolve from anywhere, so on a screen with
+/// several of those resolve the calendar's keymap only while the calendar
+/// is what the user is working in.
 pub fn default_keymap() -> Keymap<Action> {
     Keymap::new()
         .bind(Chord::named(Named::PageUp), Action::Previous)

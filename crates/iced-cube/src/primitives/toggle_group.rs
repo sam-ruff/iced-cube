@@ -308,8 +308,10 @@ impl keys::Action for Action {
 /// | `ArrowLeft` | [`Action::Previous`] |
 ///
 /// These are the keys tabs use, since a single-choice group switches views
-/// the same way. Shortcuts are app-wide, so an app showing tabs, a slider
-/// or a second group alongside should rebind one of them.
+/// the same way. The app resolves them from [`keys::subscription`], so with
+/// a second group, an accordion or a calendar alongside, resolve this
+/// keymap only while the group is what the user is working in, or rebind
+/// one of them.
 pub fn default_keymap() -> Keymap<Action> {
     Keymap::new()
         .bind(Chord::named(Named::ArrowRight), Action::Next)
