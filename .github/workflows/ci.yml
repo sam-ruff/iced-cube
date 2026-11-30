@@ -21,8 +21,8 @@ jobs:
   rust:
     name: Rust (Linux)
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: [self-hosted, sophie]
-    timeout-minutes: 90
+    runs-on: [self-hosted, avx, large]
+    timeout-minutes: 150
     env:
       # Line tables keep backtraces readable while making each test binary
       # a fraction of the size, so linking them all fits the runner.
