@@ -552,6 +552,11 @@ crate::stories! {
         description: "Once the tabs are pressed or reached with Tab, key presses resolve through the default keymap, skipping disabled tabs. In the browser, use the arrow keys, Home and End: browsers keep Ctrl+Tab for themselves.",
         file: "tabs/keyboard.rs", height: 200,
     }
+    TabsAppWide => tabs::app_wide {
+        id: "tabs/app-wide", component: "tabs", title: "Switching from anywhere",
+        description: "Key presses from keys::subscription() go to state.key_event with app_keymap(), so Ctrl+Tab switches tabs while the text field has focus. Ctrl+] and Ctrl+[ are added because browsers keep Ctrl+Tab.",
+        file: "tabs/app_wide.rs", height: 240, subscription: true,
+    }
     BreadcrumbDefault => breadcrumb::default {
         id: "breadcrumb/default", component: "breadcrumb", title: "Default",
         description: "A folder path with a home icon. Clicking a level opens it and trims the trail.",

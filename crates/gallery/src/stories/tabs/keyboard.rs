@@ -16,10 +16,10 @@ impl Default for Example {
     fn default() -> Self {
         Self {
             tabs: State::new([
-                tab(1, "Step one"),
-                tab(2, "Step two").disabled(true),
-                tab(3, "Step three"),
-                tab(4, "Step four"),
+                tab(1, "First"),
+                tab(2, "Second").disabled(true),
+                tab(3, "Third"),
+                tab(4, "Fourth"),
             ]),
         }
     }
@@ -40,7 +40,8 @@ impl Example {
                 .size(14),
         ]
         .spacing(16)
-        .width(Length::Fixed(460.0))
+        .width(Length::Fill)
+        .max_width(460)
         .into()
     }
 }

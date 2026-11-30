@@ -7,6 +7,46 @@
 //! Shortcuts from [`default_keymap`] act only while the tab list has
 //! keyboard focus (Tab reaches it) or was the last thing pressed, so several
 //! on one screen never fight over keys.
+//!
+//! To keep `Ctrl+Tab` and `Ctrl+Shift+Tab` working from anywhere in the
+//! app, pass the key presses [`keys::subscription`] delivers to
+//! [`State::key_event`] with [`app_keymap`]. Keys the focused tab list uses
+//! never reach the subscription, so nothing switches twice.
+//!
+//! ```no_run
+//! # #[cfg(feature = "tabs")]
+//! # mod example {
+//! use iced::Subscription;
+//! use iced_cube::keys;
+//! use iced_cube::navigation::tabs::{self, app_keymap};
+//!
+//! #[derive(Debug, Clone)]
+//! enum Message {
+//!     Key(keys::Event),
+//!     Tabs(tabs::Event<u8>),
+//! }
+//!
+//! struct App {
+//!     tabs: tabs::State<u8>,
+//! }
+//!
+//! impl App {
+//!     fn update(&mut self, message: Message) {
+//!         let event = match message {
+//!             Message::Key(key) => self.tabs.key_event(&app_keymap(), &key),
+//!             Message::Tabs(event) => Some(event),
+//!         };
+//!         if let Some(event) = event {
+//!             let _ = self.tabs.update(event);
+//!         }
+//!     }
+//!
+//!     fn subscription(&self) -> Subscription<Message> {
+//!         keys::subscription().map(Message::Key)
+//!     }
+//! }
+//! # }
+//! ```
 
 use iced::keyboard::key::Named;
 use iced::widget::{self, button::Status, column, container, row, rule, scrollable, text};
@@ -129,6 +169,15 @@ impl<Id: Copy + PartialEq> State<Id> {
         Some(self.tabs[target].id)
     }
 
+    /// Turns a key press from [`keys::subscription`] into an event through
+    /// `keymap`, usually [`app_keymap`], for shortcuts that work while the
+    /// tab list does not have focus.
+    pub fn key_event(&self, keymap: &Keymap<Action>, key: &keys::Event) -> Option<Event<Id>> {
+        keymap
+            .resolve_event(key)
+            .and_then(|action| action.event(self))
+    }
+
     /// The nearest enabled index in one direction, wrapping round.
     fn step(&self, forward: bool) -> Option<usize> {
         let len = self.tabs.len();
@@ -203,18 +252,32 @@ impl keys::Action for Action {
 ///
 /// The tab list resolves them itself while it has keyboard focus or was the
 /// last thing pressed. Pass a changed keymap with [`Tabs::keymap`]. To
-/// switch tabs with `Ctrl+Tab` from anywhere, the app can also resolve a
-/// keymap from [`keys::subscription`] and send [`Action::event`] to the
-/// state. Document tabs bind `Ctrl+Tab` and `Ctrl+Shift+Tab` too, so an
-/// app routing both should unbind them here or there.
+/// switch tabs with `Ctrl+Tab` from anywhere, pass key presses to
+/// [`State::key_event`] with [`app_keymap`]. Document tabs bind `Ctrl+Tab`
+/// and `Ctrl+Shift+Tab` too, so while both are on screen an app should route
+/// only one of them from [`keys::subscription`].
 pub fn default_keymap() -> Keymap<Action> {
-    Keymap::new()
-        .bind(Chord::named(Named::Tab).ctrl(), Action::Next)
+    app_keymap()
         .bind(Chord::named(Named::ArrowRight), Action::Next)
-        .bind(Chord::named(Named::Tab).ctrl().shift(), Action::Previous)
         .bind(Chord::named(Named::ArrowLeft), Action::Previous)
         .bind(Chord::named(Named::Home), Action::First)
         .bind(Chord::named(Named::End), Action::Last)
+}
+
+/// The shortcuts that switch tabs from anywhere in the app, for
+/// [`State::key_event`]:
+///
+/// | Keys | Action |
+/// | --- | --- |
+/// | `Ctrl+Tab` | [`Action::Next`] |
+/// | `Ctrl+Shift+Tab` | [`Action::Previous`] |
+///
+/// The arrow keys, Home and End are left out, since text fields and other
+/// controls use them.
+pub fn app_keymap() -> Keymap<Action> {
+    Keymap::new()
+        .bind(Chord::named(Named::Tab).ctrl(), Action::Next)
+        .bind(Chord::named(Named::Tab).ctrl().shift(), Action::Previous)
 }
 
 /// A tab list builder. Convert it into an [`Element`] to render.
@@ -563,6 +626,59 @@ mod tests {
             assert!(!keymap.chords(action).is_empty(), "{action:?}");
         }
         assert_eq!(Keymap::<Action>::defaults(), keymap);
+    }
+
+    #[test]
+    fn app_keymap_holds_only_the_ctrl_tab_chords() {
+        let keymap = app_keymap();
+        assert_eq!(press(&keymap, "Ctrl+Tab"), Some(Action::Next));
+        assert_eq!(press(&keymap, "Ctrl+Shift+Tab"), Some(Action::Previous));
+        for chord in ["ArrowRight", "ArrowLeft", "Home", "End", "Tab"] {
+            assert_eq!(press(&keymap, chord), None, "{chord}");
+        }
+        assert_eq!(keymap.len(), 2);
+    }
+
+    fn key(chord: &str) -> keys::Event {
+        let chord: Chord = chord.parse().unwrap();
+        keys::Event {
+            key: chord.key().clone(),
+            modifiers: chord.modifiers(),
+        }
+    }
+
+    #[test]
+    fn key_events_switch_tabs_from_anywhere() {
+        let mut state = state();
+        let keymap = app_keymap();
+
+        let next = state.key_event(&keymap, &key("Ctrl+Tab")).unwrap();
+        assert_eq!(next, Event::Next);
+        assert_eq!(state.update(next), Some(2), "skips the disabled tab");
+
+        let previous = state.key_event(&keymap, &key("Ctrl+Shift+Tab")).unwrap();
+        assert_eq!(state.update(previous), Some(0));
+
+        assert_eq!(state.key_event(&keymap, &key("ArrowRight")), None);
+        assert_eq!(state.key_event(&keymap, &key("Ctrl+K")), None);
+    }
+
+    #[test]
+    fn key_events_follow_a_changed_keymap() {
+        let state = state();
+        let keymap = app_keymap()
+            .unbind(&"Ctrl+Tab".parse().unwrap())
+            .bind("Ctrl+PageDown".parse().unwrap(), Action::Next)
+            .bind("Ctrl+End".parse().unwrap(), Action::Last);
+        assert_eq!(state.key_event(&keymap, &key("Ctrl+Tab")), None);
+        assert_eq!(
+            state.key_event(&keymap, &key("Ctrl+PageDown")),
+            Some(Event::Next)
+        );
+        assert_eq!(
+            state.key_event(&keymap, &key("Ctrl+End")),
+            Some(Event::Select(3))
+        );
     }
 
     #[test]

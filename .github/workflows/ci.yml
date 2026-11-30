@@ -72,8 +72,15 @@ jobs:
         run: |
           rustup toolchain install stable --profile minimal
           rustup default stable
+      - name: Stable line only
+        # The annotation and remote features must not pull in icedwright's lockstep crates.
+        run: |
+          if cargo tree --locked -p iced-cube --features icedwright-remote -e normal --prefix none |
+              grep -E '^icedwright-(locator|semantics) '; then
+            exit 1
+          fi
       - name: Test
-        run: cargo test --locked -p iced-cube --features icedwright-remote
+        run: cargo test --locked -p iced-cube --features icedwright-remote,icedwright-locators
 
   site:
     name: Docs site

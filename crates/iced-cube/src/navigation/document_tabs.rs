@@ -383,6 +383,14 @@ impl<Id: Copy + PartialEq> State<Id> {
         self.documents.iter_mut().find(|document| document.id == id)
     }
 
+    /// Turns a key press from [`keys::subscription`] into an event through
+    /// `keymap`.
+    pub fn key_event(&self, keymap: &Keymap<Action>, key: &keys::Event) -> Option<Event<Id>> {
+        keymap
+            .resolve_event(key)
+            .and_then(|action| action.event(self))
+    }
+
     /// Applies an event and returns what changed, if anything.
     pub fn update(&mut self, event: Event<Id>) -> Option<Output<Id>> {
         if !matches!(event, Event::RecentNext | Event::RecentPrevious) {
@@ -830,8 +838,9 @@ impl keys::Action for Action {
 ///     .bind(Chord::named(Named::ContextMenu), Action::OpenMenu);
 /// ```
 ///
-/// The segmented tabs also bind `Ctrl+Tab` and `Ctrl+Shift+Tab`. An app
-/// showing both should unbind them from one of them.
+/// The segmented tabs also bind `Ctrl+Tab` and `Ctrl+Shift+Tab`. They take
+/// them only while focused or last pressed, so an app showing both should
+/// not also route the segmented tabs' `app_keymap` from anywhere.
 pub fn default_keymap() -> Keymap<Action> {
     let keymap = Keymap::new()
         .bind(Chord::named(Named::Tab).ctrl(), Action::RecentNext)
@@ -2817,6 +2826,26 @@ mod tests {
     fn press(keymap: &Keymap<Action>, chord: &str) -> Option<Action> {
         let chord: Chord = chord.parse().unwrap();
         keymap.resolve(chord.key(), chord.modifiers())
+    }
+
+    #[test]
+    fn key_events_resolve_through_the_keymap() {
+        let state = State::new([document(0, "a.rs"), document(1, "b.rs")]);
+        let key = |chord: &str| {
+            let chord: Chord = chord.parse().unwrap();
+            keys::Event {
+                key: chord.key().clone(),
+                modifiers: chord.modifiers(),
+            }
+        };
+        let keymap = default_keymap();
+        assert_eq!(
+            state.key_event(&keymap, &key("Ctrl+PageDown")),
+            Some(Event::Next)
+        );
+        assert_eq!(state.key_event(&keymap, &key("ArrowRight")), None);
+        let unbound = keymap.unbind(&"Ctrl+PageDown".parse().unwrap());
+        assert_eq!(state.key_event(&unbound, &key("Ctrl+PageDown")), None);
     }
 
     #[test]

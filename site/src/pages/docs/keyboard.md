@@ -27,9 +27,9 @@ When components share a screen, the order above decides who gets a key: the inne
 
 A few defaults overlap. Each has a simple fix:
 
-- **`Ctrl+Tab` and `Ctrl+Shift+Tab`**: [Tabs](../components/tabs/) and [Document tabs](../components/document-tabs/) both bind them. Tabs only use them while focused or last pressed, but an app that also resolves them from `keys::subscription()` for both should unbind them from one keymap, usually the segmented tabs, which still have their arrow keys.
+- **`Ctrl+Tab` and `Ctrl+Shift+Tab`**: [Tabs](../components/tabs/) and [Document tabs](../components/document-tabs/) both bind them. Tabs only use them while focused or last pressed, and then capture them, so the clash only comes from routing both from `keys::subscription()`. While document tabs are on screen, stop passing key presses to the segmented tabs' `state.key_event` with `tabs::app_keymap()`; their arrow keys still work while they have focus.
 - **`PageUp` and `PageDown`**: [Pagination](../components/pagination/) binds them app-wide, while a focused [virtual list](../components/virtual-list/), [data table](../components/data-table/) or [log viewer](../components/log-viewer/) uses them to move a page at a time. The focused component wins, so pagination only turns the page while nothing else has focus. If a table and its pagination sit together and that feels surprising, unbind them from pagination and leave paging to its buttons.
-- **Arrow keys, `PageUp`, `PageDown` and single letters**: the [calendar](../components/calendar/) binds the arrows to move the selected day, the page keys to turn the page and `T`, `D`, `W`, `M`, `Y`, `A` and `X` to jump to today and switch view. Its keymap is resolved by your app, so resolve it only while the calendar is the screen the user is on, and unbind the arrows or page keys if tabs, a slider or pagination sit beside it.
+- **Arrow keys, `PageUp`, `PageDown` and single letters**: the [calendar](../components/calendar/) binds the arrows to move the selected day, the page keys to turn the page and `T`, `D`, `W`, `M`, `Y`, `A` and `X` to jump to today and switch view. Its keymap is resolved by your app, so resolve it only while the calendar is the screen the user is on, and unbind the arrows or page keys if a toggle group, accordion or pagination sits beside it. Tabs and sliders only take arrows while focused, so they do not clash.
 - **`Shift+F10` and `Menu`**: these open a [context menu](../components/context-menu/) from the keyboard. Trees and data tables open their row menu only while they have focus. A context menu your app opens from a chord should be resolved for one target at a time, such as the focused panel. Document tabs leave their menu chord unbound for this reason; bind it only when the tab strip is the only context menu on screen.
 
 ## Subscribing to key presses
@@ -45,7 +45,7 @@ use iced::keyboard::key::Named;
 use iced::widget::{column, text};
 use iced::{Element, Subscription};
 use iced_cube::keys::{self, Chord, Keymap};
-use iced_cube::navigation::tabs::{self, Action, State, tab, tabs};
+use iced_cube::navigation::tabs::{self, Action, State, app_keymap, tab, tabs};
 
 #[derive(Debug, Clone)]
 enum Message {
@@ -67,9 +67,8 @@ struct App {
 
 impl Default for App {
     fn default() -> Self {
-        let keymap = Keymap::new()
-            .bind(Chord::named(Named::Tab).ctrl(), Action::Next)
-            .bind(Chord::named(Named::Tab).ctrl().shift(), Action::Previous)
+        // Ctrl+Tab and Ctrl+Shift+Tab, plus two more chords.
+        let keymap = app_keymap()
             .bind(Chord::named(Named::PageDown).ctrl(), Action::Next)
             .bind(Chord::named(Named::PageUp).ctrl(), Action::Previous);
 
@@ -87,10 +86,7 @@ impl Default for App {
 impl App {
     fn update(&mut self, message: Message) {
         let event = match message {
-            Message::Key(key) => self
-                .keymap
-                .resolve_event(&key)
-                .and_then(|action| action.event(&self.tabs)),
+            Message::Key(key) => self.tabs.key_event(&self.keymap, &key),
             Message::Tabs(event) => Some(event),
         };
         if let Some(event) = event {

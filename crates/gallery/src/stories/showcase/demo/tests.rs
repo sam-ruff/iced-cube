@@ -587,6 +587,12 @@ fn the_log_takes_keys_left_on_the_activity_page() {
     assert_eq!(example.logs.query(), "");
 
     named(&mut example, Named::ArrowRight);
+    assert_eq!(
+        example.page.selected(),
+        Some(Page::Activity),
+        "arrows switch pages only while the page tabs have focus"
+    );
+    ctrl_tab(&mut example);
     assert_eq!(example.page.selected(), Some(Page::Settings));
 }
 
@@ -904,11 +910,11 @@ fn ctrl_tab_goes_to_exactly_one_component() {
 }
 
 #[test]
-fn arrows_still_switch_pages_beside_an_open_job() {
+fn arrows_leave_the_page_alone_beside_an_open_job() {
     let mut example = Example::default();
     open(&mut example, 1041);
     named(&mut example, Named::ArrowRight);
-    assert_eq!(example.page.selected(), Some(Page::Activity));
+    assert_eq!(example.page.selected(), Some(Page::Jobs));
 }
 
 #[test]
@@ -1046,9 +1052,13 @@ fn settings_keys_move_the_cursor_and_change_the_control() {
 }
 
 #[test]
-fn arrows_switch_pages_where_nothing_else_uses_them() {
+fn only_ctrl_tab_switches_pages_from_anywhere() {
     let mut example = Example::default();
-    named(&mut example, Named::ArrowRight);
+    for key in [Named::ArrowRight, Named::End, Named::Home] {
+        named(&mut example, key);
+        assert_eq!(example.page.selected(), Some(Page::Overview), "{key:?}");
+    }
+    ctrl_tab(&mut example);
     assert_eq!(example.page.selected(), Some(Page::Jobs));
 }
 

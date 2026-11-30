@@ -56,8 +56,7 @@ impl Example {
             Message::Tabs(event) => event,
             Message::Key(_) if !self.pending.is_empty() => return,
             Message::Key(key) => {
-                let action = self.keymap.resolve_event(&key);
-                let Some(event) = action.and_then(|action| action.event(&self.tabs)) else {
+                let Some(event) = self.tabs.key_event(&self.keymap, &key) else {
                     return;
                 };
                 event

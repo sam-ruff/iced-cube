@@ -201,6 +201,8 @@ struct Keymaps {
     /// The page tabs while the job tabs are on screen, which own Ctrl+Tab
     /// and Ctrl+Shift+Tab then. The arrow keys still switch pages.
     tabs_beside_documents: Keymap<tabs::Action>,
+    /// Switches pages from anywhere while no job tabs are on screen.
+    tabs_anywhere: Keymap<tabs::Action>,
     documents: Keymap<document_tabs::Action>,
     accordion: Keymap<accordion::Action>,
     menu: Keymap<dropdown_menu::Action>,
@@ -227,6 +229,7 @@ impl Default for Keymaps {
         Self {
             tabs,
             tabs_beside_documents,
+            tabs_anywhere: tabs::app_keymap(),
             // Browsers keep Ctrl+Tab and Ctrl+W for their own tabs, so the
             // web demo also switches with Ctrl+[ and Ctrl+]. New jobs come
             // from the header, so Ctrl+N stays free.
@@ -730,10 +733,11 @@ impl Example {
         if let Some(task) = handled {
             return task;
         }
-        if let Some(event) = self
-            .page_keymap()
-            .resolve_event(key)
-            .and_then(|action| action.event(&self.page))
+        // The page tab list resolves its arrow keys itself while focused;
+        // from anywhere else only Ctrl+Tab switches pages, and not while the
+        // job tabs own it.
+        if !self.documents_shown()
+            && let Some(event) = self.page.key_event(&self.keys.tabs_anywhere, key)
         {
             let _ = self.page.update(event);
         }
