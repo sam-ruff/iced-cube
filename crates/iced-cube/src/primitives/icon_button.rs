@@ -70,9 +70,28 @@ pub struct IconButton<'a, Message> {
     tooltip: Option<Position>,
     variant: Variant,
     size: Size,
-    pressed: bool,
+    kind: Kind,
     id: Option<widget::Id>,
     on_press: Option<Message>,
+}
+
+/// What an icon button is for, which decides how it reports itself and
+/// whether it is drawn held down.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+enum Kind {
+    /// A plain button.
+    #[default]
+    Plain,
+    /// A toggle, on or off.
+    Toggle(bool),
+    /// Opens a menu or panel, shown or not.
+    Trigger(bool),
+}
+
+impl Kind {
+    fn is_held(self) -> bool {
+        matches!(self, Kind::Toggle(true) | Kind::Trigger(true))
+    }
 }
 
 /// Creates a square ghost button showing `glyph`.
@@ -83,7 +102,7 @@ pub fn icon_button<'a, Message>(glyph: Glyph) -> IconButton<'a, Message> {
         tooltip: Some(Position::default()),
         variant: Variant::Ghost,
         size: Size::Md,
-        pressed: false,
+        kind: Kind::Plain,
         id: None,
         on_press: None,
     }
@@ -116,9 +135,17 @@ impl<'a, Message> IconButton<'a, Message> {
         self
     }
 
-    /// Draws the button as switched on, for toggles in a toolbar.
+    /// Makes the button a toggle, drawn as switched on while `pressed`, for
+    /// toggles in a toolbar.
     pub fn pressed(mut self, pressed: bool) -> Self {
-        self.pressed = pressed;
+        self.kind = Kind::Toggle(pressed);
+        self
+    }
+
+    /// Makes the button the trigger of a menu or panel, drawn held down
+    /// while it is `expanded`.
+    pub fn expanded(mut self, expanded: bool) -> Self {
+        self.kind = Kind::Trigger(expanded);
         self
     }
 
@@ -143,8 +170,15 @@ impl<'a, Message> IconButton<'a, Message> {
         self.on_press.is_some()
     }
 
+    /// Whether it is drawn held down: a toggle that is on, or a trigger
+    /// whose menu is open.
     pub fn is_pressed(&self) -> bool {
-        self.pressed
+        self.kind.is_held()
+    }
+
+    /// Whether it is a toggle, on or off.
+    pub fn is_toggle(&self) -> bool {
+        matches!(self.kind, Kind::Toggle(_))
     }
 
     /// The label, if one is set.
@@ -161,10 +195,11 @@ impl<'a, Message: Clone + 'a> From<IconButton<'a, Message>> for Element<'a, Mess
             tooltip: position,
             variant,
             size,
-            pressed,
+            kind,
             id,
             on_press,
         } = icon_button;
+        let pressed = kind.is_held();
         let metrics = size.metrics();
         let enabled = on_press.is_some();
         let resting = if enabled {
@@ -195,7 +230,7 @@ impl<'a, Message: Clone + 'a> From<IconButton<'a, Message>> for Element<'a, Mess
         };
         #[cfg(feature = "icedwright")]
         {
-            element = annotate(element, label.clone(), pressed, enabled, position.is_some());
+            element = annotate(element, label.clone(), kind, enabled, position.is_some());
         }
         if let (Some(label), Some(position)) = (label, position) {
             element = tooltip(element, label).position(position).into();
@@ -204,13 +239,14 @@ impl<'a, Message: Clone + 'a> From<IconButton<'a, Message>> for Element<'a, Mess
     }
 }
 
-/// A plain icon button is a `Button`; one drawn pressed is a pressed
-/// `ToggleButton`. The label names it and is its tooltip when one shows.
+/// A plain icon button is a `Button`, a toggle is a `ToggleButton` with its
+/// pressed state and a trigger is a `Button` with its expanded state. The
+/// label names it and is its tooltip when one shows.
 #[cfg(feature = "icedwright")]
 fn annotate<'a, Message: 'a>(
     element: Element<'a, Message>,
     label: Option<text::Fragment<'a>>,
-    pressed: bool,
+    kind: Kind,
     enabled: bool,
     tooltip: bool,
 ) -> Element<'a, Message> {
@@ -223,10 +259,9 @@ fn annotate<'a, Message: 'a>(
         enabled: bool,
         tooltip: bool,
     ) -> Element<'a, Message> {
-        annotated = annotated.component("iced_cube::icon_button");
-        if !enabled {
-            annotated = annotated.disabled(true);
-        }
+        annotated = annotated
+            .component("iced_cube::icon_button")
+            .disabled(!enabled);
         if let Some(label) = label {
             if tooltip {
                 annotated = annotated.tooltip(label.clone());
@@ -236,16 +271,26 @@ fn annotate<'a, Message: 'a>(
         annotated.into()
     }
 
-    if pressed {
-        let annotated = semantic(element).role(role::ToggleButton).pressed(true);
-        return finish(annotated, label, enabled, tooltip);
+    match kind {
+        Kind::Plain => finish(
+            semantic(element).role(role::Button),
+            label,
+            enabled,
+            tooltip,
+        ),
+        Kind::Toggle(pressed) => finish(
+            semantic(element).role(role::ToggleButton).pressed(pressed),
+            label,
+            enabled,
+            tooltip,
+        ),
+        Kind::Trigger(expanded) => finish(
+            semantic(element).role(role::Button).expanded(expanded),
+            label,
+            enabled,
+            tooltip,
+        ),
     }
-    finish(
-        semantic(element).role(role::Button),
-        label,
-        enabled,
-        tooltip,
-    )
 }
 
 /// Colours of an icon button, switched on or off, in a state.
@@ -335,6 +380,18 @@ mod tests {
         assert!(b.is_pressed());
         assert!(b.is_enabled());
         assert!(!b.on_press_maybe(None).is_enabled());
+    }
+
+    #[test]
+    fn a_toggle_stays_a_toggle_when_off_and_a_trigger_is_held_while_open() {
+        let plain = icon_button::<u8>(crate::lucide!(Bold));
+        assert!(!plain.is_toggle() && !plain.is_pressed());
+        let off = icon_button::<u8>(crate::lucide!(Bold)).pressed(false);
+        assert!(off.is_toggle() && !off.is_pressed());
+        let closed = icon_button::<u8>(crate::lucide!(Ellipsis)).expanded(false);
+        assert!(!closed.is_toggle() && !closed.is_pressed());
+        let open = icon_button::<u8>(crate::lucide!(Ellipsis)).expanded(true);
+        assert!(!open.is_toggle() && open.is_pressed());
     }
 
     #[test]

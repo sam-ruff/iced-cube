@@ -218,8 +218,54 @@ fn icon_buttons_report_their_label_and_pressed_state() {
     .into();
     assert_eq!(
         semantic::yaml(element),
-        r#"- togglebutton "Bold" [pressed] [focused=false] [focusable] [description="Bold"] [tooltip="Bold"]
+        r#"- togglebutton "Bold" [disabled=false] [pressed] [focused=false] [focusable] [description="Bold"] [tooltip="Bold"]
 - button "Italic" [disabled]
 "#
     );
+}
+
+#[cfg(feature = "icedwright")]
+#[test]
+fn a_toggle_reports_its_role_whether_pressed_or_not() {
+    for pressed in [false, true] {
+        let element: Element<'_, Message> = icon_button(lucide!(Bold))
+            .label("Bold")
+            .tooltip(None)
+            .pressed(pressed)
+            .on_press(Message::Bold)
+            .into();
+        let state = if pressed {
+            "[pressed]"
+        } else {
+            "[pressed=false]"
+        };
+        assert_eq!(
+            semantic::yaml(element),
+            format!(
+                "- togglebutton \"Bold\" [disabled=false] {state} [focused=false] [focusable]\n"
+            )
+        );
+    }
+}
+
+#[cfg(feature = "icedwright")]
+#[test]
+fn a_trigger_reports_a_button_with_its_expanded_state() {
+    for expanded in [false, true] {
+        let element: Element<'_, Message> = icon_button(lucide!(Ellipsis))
+            .label("More")
+            .tooltip(None)
+            .expanded(expanded)
+            .on_press(Message::Bold)
+            .into();
+        let state = if expanded {
+            "[expanded]"
+        } else {
+            "[expanded=false]"
+        };
+        assert_eq!(
+            semantic::yaml(element),
+            format!("- button \"More\" [disabled=false] {state} [focused=false] [focusable]\n")
+        );
+    }
 }

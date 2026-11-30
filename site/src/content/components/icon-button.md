@@ -20,7 +20,9 @@ api:
   - name: ".tooltip(Option<Position>)"
     description: "Where the label's tooltip appears, or None to never show it. Defaults to Some(Position::Top)."
   - name: ".pressed(bool)"
-    description: "Draws the button as switched on, for toolbar toggles. Pass the value your app holds."
+    description: "Makes the button a toggle, drawn as switched on while true, for toolbar toggles. Pass the value your app holds."
+  - name: ".expanded(bool)"
+    description: "Makes the button the trigger of a menu or panel, drawn held down while it is open."
   - name: ".variant(Variant)"
     description: "Primary, Secondary, Destructive, Outline or Ghost: the text button variants without Link. Defaults to Ghost."
   - name: ".size(Size)"
@@ -40,7 +42,7 @@ keyboard:
 
 Give every icon button a label. The icon alone rarely says enough, and the label shows as a tooltip so people can check what a button does before they press it. iced 0.14 has no screen reader support, so the label cannot reach assistive technology yet.
 
-A pressed icon button is a toggle: the app holds the on or off value and passes it to `.pressed`, and the button's message flips it. Use pressed buttons for formatting in a toolbar, or for a group where exactly one option is on, such as text alignment.
+A pressed icon button is a toggle: the app holds the on or off value and passes it to `.pressed`, and the button's message flips it. Use pressed buttons for formatting in a toolbar, or for a group where exactly one option is on, such as text alignment. A button that opens a menu is not a toggle, so pass whether the menu is open to `.expanded` instead; it looks the same while open.
 
 Icon buttons share their sizes and colours with [Button](../button/). There is no Link variant, because a link needs text to read as one; on an icon alone it would look the same as Ghost. The `icon-button` feature turns on `button` and `tooltip`.
 
