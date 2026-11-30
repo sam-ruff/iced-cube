@@ -385,14 +385,14 @@ fn the_bar_reports_its_titles_and_the_open_menu() {
         .expect("the bar is in the tree");
     assert_eq!(
         icedwright_semantics::yaml::write(&tree, bar.id, &Default::default()),
-        "- menubar:\n  - menuitem \"File\" [expanded]:\n    - text: File\n    - menu:\n\
+        "- menubar:\n  - menuitem \"File\" [disabled=false] [expanded]:\n    - text: File\n    - menu:\n\
          \x20     - scrollview:\n\
-         \x20       - menuitem \"New file\":\n          - text: New file\n          - text: Ctrl+N\n\
-         \x20       - menuitem \"Open recent\" [expanded=false]:\n          - text: Open recent\n\
-         \x20       - menuitem \"Quit\":\n          - text: Quit\n\
-         \x20 - menuitem \"Edit\" [expanded=false]:\n    - text: Edit\n\
-         \x20 - menuitem \"View\" [expanded=false]:\n    - text: View\n\
-         \x20 - menuitem \"Help\" [expanded=false]:\n    - text: Help\n"
+         \x20       - menuitem \"New file\" [disabled=false]:\n          - text: New file\n          - text: Ctrl+N\n\
+         \x20       - menuitem \"Open recent\" [disabled=false] [expanded=false]:\n          - text: Open recent\n\
+         \x20       - menuitem \"Quit\" [disabled=false]:\n          - text: Quit\n\
+         \x20 - menuitem \"Edit\" [disabled=false] [expanded=false]:\n    - text: Edit\n\
+         \x20 - menuitem \"View\" [disabled=false] [expanded=false]:\n    - text: View\n\
+         \x20 - menuitem \"Help\" [disabled=false] [expanded=false]:\n    - text: Help\n"
     );
     let menu = tree
         .iter()

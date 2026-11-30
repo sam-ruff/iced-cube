@@ -113,15 +113,13 @@ impl<'a, V, Message: Clone + 'a> From<Radio<'a, V, Message>> for Element<'a, Mes
         #[cfg(feature = "icedwright")]
         let circle: Element<'a, Message> = {
             use icedwright_probe::{role, semantic};
-            let mut annotated = semantic(circle)
+            semantic(circle)
                 .role(role::RadioButton)
                 .name(radio.label.clone())
                 .checked(selected)
-                .component("iced_cube::radio");
-            if radio.on_select.is_none() {
-                annotated = annotated.disabled(true);
-            }
-            annotated.into()
+                .disabled(radio.on_select.is_none())
+                .component("iced_cube::radio")
+                .into()
         };
         let label = text(radio.label)
             .size(text_size::SM)

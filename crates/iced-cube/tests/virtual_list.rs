@@ -382,7 +382,7 @@ fn rendered_rows_report_their_place_in_the_whole_list() {
     let rows: String = (0..7)
         .map(|n| {
             format!(
-                "  - listitem \"Row {n}\" [selected=false] [position={}] [set-size=1000] \
+                "  - listitem \"Row {n}\" [disabled=false] [selected=false] [position={}] [set-size=1000] \
                  [prop:click-clock=\"probe\"]:\n    - text: Row {n}\n",
                 n + 1
             )

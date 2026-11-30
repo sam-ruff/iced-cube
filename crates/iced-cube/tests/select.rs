@@ -285,7 +285,7 @@ fn a_select_reports_its_value_and_its_open_list() {
     let mut recorder = semantic::Recorder::default();
     assert_eq!(
         recorder.yaml(view(Some("Banana"), true)),
-        r#"- combobox "Pick a fruit" [expanded=false] [focused=false] [focusable] [placeholder="Pick a fruit"]:
+        r#"- combobox "Pick a fruit" [disabled=false] [expanded=false] [focused=false] [focusable] [placeholder="Pick a fruit"]:
   - /value: Banana
   - text: Banana
 - text: Other
@@ -305,17 +305,17 @@ fn a_select_reports_its_value_and_its_open_list() {
     );
     assert_eq!(
         recorder.yaml(view(Some("Banana"), true)),
-        r#"- combobox "Pick a fruit" [expanded] [focused=false] [focusable] [placeholder="Pick a fruit"]:
+        r#"- combobox "Pick a fruit" [disabled=false] [expanded] [focused=false] [focusable] [placeholder="Pick a fruit"]:
   - /value: Banana
   - text: Banana
   - listbox:
     - generic:
       - scrollview:
-        - option "Apple" [selected=false]:
+        - option "Apple" [disabled=false] [selected=false]:
           - text: Apple
-        - option "Banana" [selected]:
+        - option "Banana" [disabled=false] [selected]:
           - text: Banana
-        - option "Cherry" [selected=false]:
+        - option "Cherry" [disabled=false] [selected=false]:
           - text: Cherry
 - text: Other
 "#

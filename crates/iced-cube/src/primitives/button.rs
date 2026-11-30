@@ -255,10 +255,8 @@ impl<'a, Message: Clone + 'a> From<Button<'a, Message>> for Element<'a, Message>
             let mut annotated = semantic(element)
                 .role(role::Button)
                 .text_size(metrics.text)
+                .disabled(!enabled)
                 .component("iced_cube::button");
-            if !enabled {
-                annotated = annotated.disabled(true);
-            }
             if let Some(name) = name {
                 annotated = annotated.name(name);
             }

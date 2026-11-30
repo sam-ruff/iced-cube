@@ -413,6 +413,7 @@ where
                     .role(icedwright_probe::role::ListOption)
                     .name(label)
                     .selected(is_selected)
+                    .disabled(!enabled)
                     .component(KIND)
                     .into();
                 row
@@ -655,12 +656,10 @@ impl Report {
             .role(role::ComboBox)
             .value(self.value.clone())
             .expanded(open)
+            .disabled(!enabled)
             .component(KIND);
         if !self.placeholder.is_empty() {
             annotation = annotation.placeholder(self.placeholder.clone());
-        }
-        if !enabled {
-            annotation = annotation.disabled(true);
         }
         // The list floats in the anchored panel, which carries the key.
         if open {

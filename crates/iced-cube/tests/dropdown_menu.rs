@@ -365,10 +365,10 @@ fn an_open_menu_reports_its_items_owned_by_the_trigger() {
     assert_eq!(
         icedwright_semantics::yaml::write(&tree, menu.id, &Default::default()),
         "- menu:\n  - scrollview:\n    - text: Edit\n\
-         \x20   - menuitem \"Copy\":\n      - text: Copy\n      - text: Ctrl+C\n\
+         \x20   - menuitem \"Copy\" [disabled=false]:\n      - text: Copy\n      - text: Ctrl+C\n\
          \x20   - menuitem \"Paste\" [disabled]:\n      - text: Paste\n\
-         \x20   - menuitem \"Share\" [expanded=false]:\n      - text: Share\n\
-         \x20   - menuitemcheckbox \"Show grid\" [checked=false]:\n      - text: Show grid\n"
+         \x20   - menuitem \"Share\" [disabled=false] [expanded=false]:\n      - text: Share\n\
+         \x20   - menuitemcheckbox \"Show grid\" [disabled=false] [checked=false]:\n      - text: Show grid\n"
     );
     let owner = tree
         .iter()

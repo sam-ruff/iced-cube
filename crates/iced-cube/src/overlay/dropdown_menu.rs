@@ -988,40 +988,28 @@ where
         let name = item.label.as_str();
         let kind = "iced_cube::dropdown_menu";
         match &item.kind {
-            Kind::Checkbox(checked) => {
-                let annotated = semantic(row)
-                    .role(role::MenuItemCheckBox)
-                    .name(name)
-                    .checked(*checked)
-                    .component(kind);
-                if enabled_row {
-                    annotated.into()
-                } else {
-                    annotated.disabled(true).into()
-                }
-            }
-            Kind::Radio(checked) => {
-                let annotated = semantic(row)
-                    .role(role::MenuItemRadio)
-                    .name(name)
-                    .checked(*checked)
-                    .component(kind);
-                if enabled_row {
-                    annotated.into()
-                } else {
-                    annotated.disabled(true).into()
-                }
-            }
+            Kind::Checkbox(checked) => semantic(row)
+                .role(role::MenuItemCheckBox)
+                .name(name)
+                .checked(*checked)
+                .disabled(!enabled_row)
+                .component(kind)
+                .into(),
+            Kind::Radio(checked) => semantic(row)
+                .role(role::MenuItemRadio)
+                .name(name)
+                .checked(*checked)
+                .disabled(!enabled_row)
+                .component(kind)
+                .into(),
             _ => {
                 let mut annotated = semantic(row)
                     .role(role::MenuItem)
                     .name(name)
+                    .disabled(!enabled_row)
                     .component(kind);
                 if item.submenu().is_some() {
                     annotated = annotated.expanded(expanded);
-                }
-                if !enabled_row {
-                    annotated = annotated.disabled(true);
                 }
                 annotated.into()
             }

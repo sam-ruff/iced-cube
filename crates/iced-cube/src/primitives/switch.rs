@@ -108,10 +108,8 @@ impl<'a, Message: 'a> From<Switch<'a, Message>> for Element<'a, Message> {
             let mut annotated = semantic(element)
                 .role(role::Switch)
                 .checked(is_on)
+                .disabled(!enabled)
                 .component("iced_cube::switch");
-            if !enabled {
-                annotated = annotated.disabled(true);
-            }
             if let Some(name) = name {
                 annotated = annotated.name(name);
             }

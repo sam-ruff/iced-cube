@@ -550,20 +550,20 @@ fn the_grid_reports_rows_of_names_and_values() {
     };
     let yaml = icedwright_semantics::yaml::write(&tree, table.id, &Default::default());
     let expected = r#"- table:
-  - row "Id" [prop:click-clock="probe"]:
+  - row "Id" [disabled=false] [prop:click-clock="probe"]:
     - rowheader "Id":
       - text: Id
     - cell "rect-1":
       - text: rect-1
-  - row "Layout" [expanded]:
+  - row "Layout" [disabled=false] [expanded]:
     - text: Layout
     - text: 1
-  - row "Width" [prop:click-clock="probe"] [prop:modified="true"]:
+  - row "Width" [disabled=false] [prop:click-clock="probe"] [prop:modified="true"]:
     - rowheader "Width":
       - text: Width
     - cell "120":
       - text: 120
-    - button "Reset to default" [description="Reset to default"] [tooltip="Reset to default"]
+    - button "Reset to default" [disabled=false] [description="Reset to default"] [tooltip="Reset to default"]
   - text: Select a property to see its description.
 "#;
     assert_eq!(yaml, expected);

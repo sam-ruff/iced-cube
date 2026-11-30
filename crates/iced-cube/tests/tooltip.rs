@@ -298,7 +298,7 @@ fn the_trigger_carries_its_tooltip_and_the_open_bubble_is_reported() {
         tooltip(button("Save").on_press(Message::Save), "Save changes").into()
     };
     let mut recorder = semantic::Recorder::default();
-    let closed = "- button \"Save\" [focused=false] [focusable] \
+    let closed = "- button \"Save\" [disabled=false] [focused=false] [focusable] \
                   [description=\"Save changes\"] [tooltip=\"Save changes\"]:\n  - text: Save\n";
     assert_eq!(recorder.yaml(view()), closed);
     let at = Point::new(20.0, 16.0);

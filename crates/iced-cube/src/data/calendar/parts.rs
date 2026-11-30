@@ -203,10 +203,7 @@ pub(super) fn annotate_entry<'a, Message: 'a>(
     if !state.can_remove(entry) {
         annotated = annotated.prop("removable", "false");
     }
-    if !enabled {
-        annotated = annotated.disabled(true);
-    }
-    annotated.into()
+    annotated.disabled(!enabled).into()
 }
 
 /// A colour as `#rrggbb`, leaving out its alpha as entries are drawn

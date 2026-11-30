@@ -312,11 +312,11 @@ fn the_command_reports_a_combobox_controlling_its_options() {
     assert_eq!(
         icedwright_semantics::yaml::write(&tree, list.id, &Default::default()),
         "- listbox:\n  - text: Suggestions\n\
-         \x20 - option \"Calendar\" [selected=false]:\n    - text: Calendar\n\
-         \x20 - option \"Search emoji\" [selected=false]:\n    - text: Search emoji\n\
+         \x20 - option \"Calendar\" [disabled=false] [selected=false]:\n    - text: Calendar\n\
+         \x20 - option \"Search emoji\" [disabled=false] [selected=false]:\n    - text: Search emoji\n\
          \x20 - option \"Calculator\" [disabled] [selected=false]:\n    - text: Calculator\n\
          \x20 - text: Settings\n\
-         \x20 - option \"Profile\" [selected=false]:\n    - text: Profile\n    - text: Ctrl+P\n\
-         \x20 - option \"Billing\" [selected=false]:\n    - text: Billing\n    - text: Ctrl+B\n"
+         \x20 - option \"Profile\" [disabled=false] [selected=false]:\n    - text: Profile\n    - text: Ctrl+P\n\
+         \x20 - option \"Billing\" [disabled=false] [selected=false]:\n    - text: Billing\n    - text: Ctrl+B\n"
     );
 }

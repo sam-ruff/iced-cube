@@ -264,9 +264,9 @@ fn headers_report_expanded_buttons_controlling_their_regions() {
     let state = State::new(Mode::Single).with_open(1);
     assert_eq!(
         semantic::yaml(view(&state)),
-        "- button \"Shipping\" [expanded] [focused=false] [focusable]:\n  - text: Shipping\n\
+        "- button \"Shipping\" [disabled=false] [expanded] [focused=false] [focusable]:\n  - text: Shipping\n\
          - region \"Shipping\":\n  - text: Ships in two days.\n\
-         - button \"Returns\" [expanded=false] [focused=false] [focusable]:\n  - text: Returns\n"
+         - button \"Returns\" [disabled=false] [expanded=false] [focused=false] [focusable]:\n  - text: Returns\n"
     );
     let disabled: Element<'_, Message> = accordion(&state).item(2, "Returns", text("Body")).into();
     assert_eq!(

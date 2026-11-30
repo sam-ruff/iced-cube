@@ -672,14 +672,14 @@ fn the_grid_reports_a_table_of_rows_and_cells() {
       - text: Status
     - columnheader "Amount" [prop:sort="descending"]:
       - text: Amount
-  - row [position=1] [set-size=2] [prop:click-clock="probe"]:
+  - row [disabled=false] [position=1] [set-size=2] [prop:click-clock="probe"]:
     - cell "user2@example.com":
       - text: user2@example.com
     - cell "Failed":
       - text: Failed
     - cell "$20.00":
       - text: $20.00
-  - row [position=2] [set-size=2] [prop:click-clock="probe"]:
+  - row [disabled=false] [position=2] [set-size=2] [prop:click-clock="probe"]:
     - cell "user1@example.com":
       - text: user1@example.com
     - cell "Pending":

@@ -203,10 +203,8 @@ where
             let mut annotated = semantic(track)
                 .role(role::Slider)
                 .range(value.into(), start..=end)
+                .disabled(!enabled)
                 .component("iced_cube::slider");
-            if !enabled {
-                annotated = annotated.disabled(true);
-            }
             if let Some(name) = name {
                 annotated = annotated.name(name);
             }

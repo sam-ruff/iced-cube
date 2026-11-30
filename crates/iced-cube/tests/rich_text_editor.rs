@@ -494,7 +494,7 @@ fn the_editor_reports_a_multiline_text_box_with_its_clocks() {
     let tree = semantic::Recorder::default().tree(view(&note));
     assert_eq!(
         semantic::write(&tree),
-        "- textbox [focused=false] [multiline] [focusable] [prop:caret-clock=\"probe\"] \
+        "- textbox [disabled=false] [focused=false] [multiline] [focusable] [prop:caret-clock=\"probe\"] \
          [prop:click-clock=\"probe\"]: Hello\n"
     );
     let editor = tree

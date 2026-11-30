@@ -95,9 +95,9 @@ fn a_group_reports_its_radios_and_which_is_checked() {
     assert_eq!(
         semantic::yaml(element),
         r#"- radiogroup:
-  - radio "Free" [checked=false] [focused=false] [focusable]
+  - radio "Free" [disabled=false] [checked=false] [focused=false] [focusable]
   - text: Free
-  - radio "Pro" [checked] [focused=false] [focusable]
+  - radio "Pro" [disabled=false] [checked] [focused=false] [focusable]
   - text: Pro
 "#
     );

@@ -724,16 +724,13 @@ where
     let anchor: Element<'a, Message> = anchor.into();
     #[cfg(feature = "icedwright")]
     let anchor: Element<'a, Message> = {
-        let annotated = icedwright_probe::semantic(anchor)
+        icedwright_probe::semantic(anchor)
             .role(icedwright_probe::role::MenuItem)
             .name(menu.title.as_str())
             .expanded(open)
-            .component("iced_cube::menubar");
-        if on_event.is_some() {
-            annotated.into()
-        } else {
-            annotated.disabled(true).into()
-        }
+            .disabled(on_event.is_none())
+            .component("iced_cube::menubar")
+            .into()
     };
 
     let on_menu = on_event

@@ -159,7 +159,7 @@ mod semantic;
 fn buttons_report_their_role_name_and_disabled_state() {
     assert_eq!(
         semantic::yaml(view(false)),
-        "- button \"Save\" [focused=false] [focusable]:\n  - text: Save\n\
+        "- button \"Save\" [disabled=false] [focused=false] [focusable]:\n  - text: Save\n\
          - button \"Delete\" [disabled]:\n  - text: Delete\n"
     );
 }

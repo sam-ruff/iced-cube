@@ -290,8 +290,8 @@ fn tabs_report_a_tab_list_with_the_selection() {
         assert_eq!(
             semantic::yaml(view(&state, variant)),
             "- tablist [focused=false] [focusable]:\n  - scrollview:\n\
-             \x20   - tab \"Account\" [selected]:\n      - text: Account\n\
-             \x20   - tab \"Password\" [selected=false]:\n      - text: Password\n\
+             \x20   - tab \"Account\" [disabled=false] [selected]:\n      - text: Account\n\
+             \x20   - tab \"Password\" [disabled=false] [selected=false]:\n      - text: Password\n\
              \x20   - tab \"Billing\" [disabled] [selected=false]:\n      - text: Billing\n",
             "{variant:?}"
         );

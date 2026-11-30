@@ -95,9 +95,9 @@ fn checkboxes_report_checked_mixed_and_disabled() {
     .into();
     assert_eq!(
         semantic::yaml(element),
-        r#"- checkbox "Terms" [checked] [focused=false] [focusable]
+        r#"- checkbox "Terms" [disabled=false] [checked] [focused=false] [focusable]
 - text: Terms
-- checkbox "All" [checked=mixed] [focused=false] [focusable]
+- checkbox "All" [disabled=false] [checked=mixed] [focused=false] [focusable]
 - text: All
 - checkbox "Newsletter" [disabled] [checked=false]
 - text: Newsletter

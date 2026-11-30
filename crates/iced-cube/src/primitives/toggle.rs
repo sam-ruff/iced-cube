@@ -204,15 +204,13 @@ pub(crate) fn annotate<'a, Message: 'a>(
     kind: &'static str,
 ) -> Element<'a, Message> {
     use icedwright_probe::{role, semantic};
-    let mut annotated = semantic(element)
+    semantic(element)
         .role(role::ToggleButton)
         .name(name)
         .pressed(pressed)
-        .component(kind);
-    if !enabled {
-        annotated = annotated.disabled(true);
-    }
-    annotated.into()
+        .disabled(!enabled)
+        .component(kind)
+        .into()
 }
 
 /// Renders the toggle button itself, so a group can draw its items with

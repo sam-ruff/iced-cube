@@ -981,7 +981,7 @@ fn an_open_dialog_reports_a_modal_dialog_over_a_scrim() {
             "- scrim:\n  - dialog \"Edit profile\" [modal] \
              [description=\"Make changes to your profile.\"]:\n\
              \x20   - text: Edit profile\n    - text: Make changes to your profile.\n\
-             \x20   - button \"Save\" [focused=false] [focusable]:\n      - text: Save\n"
+             \x20   - button \"Save\" [disabled=false] [focused=false] [focusable]:\n      - text: Save\n"
         ),
         "{open}"
     );
@@ -989,8 +989,8 @@ fn an_open_dialog_reports_a_modal_dialog_over_a_scrim() {
         subtree(confirmation(true), Role::AlertDialog),
         "- alertdialog \"Delete project?\" [modal] [description=\"This cannot be undone.\"]:\n\
          \x20 - text: Delete project?\n  - text: This cannot be undone.\n\
-         \x20 - button \"Cancel\" [focused=false] [focusable]:\n    - text: Cancel\n\
-         \x20 - button \"Delete\" [focused=false] [focusable]:\n    - text: Delete\n"
+         \x20 - button \"Cancel\" [disabled=false] [focused=false] [focusable]:\n    - text: Cancel\n\
+         \x20 - button \"Delete\" [disabled=false] [focused=false] [focusable]:\n    - text: Delete\n"
     );
     let closed = semantic::yaml(view(Options {
         open: false,

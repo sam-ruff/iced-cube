@@ -1043,16 +1043,12 @@ impl<Message> Widget<Message, Theme, Renderer> for ImageCompare<'_, Message> {
             }
             let enabled = self.on_divider.is_some();
             report(operation, frames.after, || {
-                let divider = Annotation::new()
+                Annotation::new()
                     .role(role::Splitter)
                     .name("Divider")
                     .component(KIND)
-                    .range(f64::from(self.divider * 100.0).round(), 0.0..=100.0);
-                if enabled {
-                    divider
-                } else {
-                    divider.disabled(true)
-                }
+                    .range(f64::from(self.divider * 100.0).round(), 0.0..=100.0)
+                    .disabled(!enabled)
             });
             // After the divider, at the same bounds, so they merge.
             if enabled {

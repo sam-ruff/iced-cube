@@ -903,12 +903,10 @@ where
                                 u32::try_from(state.len()).unwrap_or(u32::MAX),
                             )
                             .click_clock(icedwright_probe::ClickClock::Probe)
+                            .disabled(on_event.is_none())
                             .component("iced_cube::virtual_list");
                         if state.mode != Mode::None {
                             annotated = annotated.selected(state.selected.contains(&id));
-                        }
-                        if on_event.is_none() {
-                            annotated = annotated.disabled(true);
                         }
                         annotated.into()
                     };

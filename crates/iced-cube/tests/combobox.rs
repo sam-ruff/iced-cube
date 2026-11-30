@@ -305,7 +305,7 @@ fn a_combobox_reports_its_value_and_its_open_list() {
     let mut state = State::new(FRUITS).with_selected(&"Grape");
     assert_eq!(
         semantic::yaml(view(&state)),
-        r#"- combobox "Search fruit..." [expanded=false] [placeholder="Search fruit..."]:
+        r#"- combobox "Search fruit..." [disabled=false] [expanded=false] [placeholder="Search fruit..."]:
   - /value: Grape
   - textbox [focused=false] [focusable]: Grape
 "#
@@ -313,19 +313,19 @@ fn a_combobox_reports_its_value_and_its_open_list() {
     let _ = state.update(Event::Open);
     assert_eq!(
         semantic::yaml(view(&state)),
-        r#"- combobox "Grape" [expanded] [placeholder="Grape"]:
+        r#"- combobox "Grape" [disabled=false] [expanded] [placeholder="Grape"]:
   - /value: ""
   - textbox [focused=false] [focusable]: Grape
   - listbox:
-    - option "Apple" [selected=false]:
+    - option "Apple" [disabled=false] [selected=false]:
       - text: Apple
-    - option "Banana" [selected=false]:
+    - option "Banana" [disabled=false] [selected=false]:
       - text: Banana
-    - option "Blueberry" [selected=false]:
+    - option "Blueberry" [disabled=false] [selected=false]:
       - text: Blueberry
-    - option "Cherry" [selected=false]:
+    - option "Cherry" [disabled=false] [selected=false]:
       - text: Cherry
-    - option "Grape" [selected]:
+    - option "Grape" [disabled=false] [selected]:
       - text: Grape
 "#
     );

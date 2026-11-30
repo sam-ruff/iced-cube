@@ -177,12 +177,10 @@ impl<'a, Message> Editor<'a, Message> {
             .text_size(self.text_size)
             .click_clock(ClickClock::Probe)
             .caret_clock(CaretClock::Probe)
+            .disabled(self.on_action.is_none())
             .component("iced_cube::rich_text_editor");
         if let Some(placeholder) = &self.placeholder {
             annotation = annotation.placeholder(placeholder.clone());
-        }
-        if self.on_action.is_none() {
-            annotation = annotation.disabled(true);
         }
         if self.invalid {
             annotation = annotation.invalid(true);
