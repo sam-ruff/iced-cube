@@ -277,24 +277,24 @@ fn a_multi_combobox_reports_its_options_as_selected_when_chosen() {
     let _ = state.update(Event::Open);
     assert_eq!(
         semantic::yaml(view(&state)),
-        r#"- combobox "Add guests..." [expanded] [placeholder="Add guests..."]:
+        r#"- combobox "Add guests..." [disabled=false] [expanded] [placeholder="Add guests..."]:
   - /value: ""
   - group "Ada":
     - text: Ada
-    - button "Remove Ada"
+    - button "Remove Ada" [disabled=false] [focused=false] [focusable]
   - textbox [focused=false] [focusable]: Add guests...
   - listbox:
-    - option "Ada" [selected]:
+    - option "Ada" [disabled=false] [selected]:
       - text: Ada
-    - option "Alan" [selected=false]:
+    - option "Alan" [disabled=false] [selected=false]:
       - text: Alan
-    - option "Grace" [selected=false]:
+    - option "Grace" [disabled=false] [selected=false]:
       - text: Grace
-    - option "Katherine" [selected=false]:
+    - option "Katherine" [disabled=false] [selected=false]:
       - text: Katherine
-    - option "Linus" [selected=false]:
+    - option "Linus" [disabled=false] [selected=false]:
       - text: Linus
-    - option "Margaret" [selected=false]:
+    - option "Margaret" [disabled=false] [selected=false]:
       - text: Margaret
 "#
     );

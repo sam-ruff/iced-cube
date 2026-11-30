@@ -26,6 +26,11 @@ api:
     description: "The default shortcuts as a Keymap<Action>. Bind, unbind or clear chords to change them."
   - name: "action.apply(&ids)"
     description: "The id a resolved Action::Go(index) selects from your list of destinations, or None when there is no destination at that index."
+keyboard:
+  - keys: "Tab, Shift + Tab"
+    action: "Moves keyboard focus to or from each destination, wherever the app runs iced's focus_next and focus_previous."
+  - keys: "Enter, Space"
+    action: "Selects the focused destination."
 ---
 
 The bar shares its width equally between its destinations, so on a phone each one is a wide touch target. The active destination's icon sits on a pill with its label in full strength; the others are muted. Put the bar at the bottom of a `column` under the screen it switches, and keep its id in your app state.

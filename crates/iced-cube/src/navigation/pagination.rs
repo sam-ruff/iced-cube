@@ -16,11 +16,12 @@ use iced::keyboard::key::Named;
 use iced::widget::{self, button::Status, container, responsive, row, text};
 use iced::{Alignment, Element, Length, Padding, Theme};
 
+use crate::focus::{Ring, focusable_message};
 use crate::icon::{Glyph, opacity, themed};
 use crate::keys::{self, Chord, Keymap};
 use crate::lucide;
 use crate::primitives::button::{self, Size};
-use crate::theme::{Tokens, space};
+use crate::theme::{Tokens, radius, space};
 
 /// How the control is laid out.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -475,12 +476,10 @@ fn page_button<'a, Message: 'a>(
     let mut annotated = icedwright_probe::semantic(element)
         .role(icedwright_probe::role::Button)
         .name(name)
+        .disabled(!enabled)
         .component("iced_cube::pagination");
     if current {
         annotated = annotated.current(true);
-    }
-    if !enabled {
-        annotated = annotated.disabled(true);
     }
     annotated.into()
 }
@@ -500,13 +499,13 @@ fn arrow_button<'a, Message: Clone + 'a>(
     let icon = themed(glyph, metrics.icon, opacity(enabled), move |theme| {
         page_style(&Tokens::of(theme), false, resting).text_color
     });
-    widget::button(icon)
+    let button = widget::button(icon)
         .width(Length::Fixed(metrics.height))
         .height(Length::Fixed(metrics.height))
         .padding(Padding::from((metrics.height - metrics.icon) / 2.0))
-        .on_press_maybe(message)
-        .style(|theme, status| page_style(&Tokens::of(theme), false, status))
-        .into()
+        .on_press_maybe(message.clone())
+        .style(|theme, status| page_style(&Tokens::of(theme), false, status));
+    focusable_message(button, message, Ring::around(radius::MD)).into()
 }
 
 /// The width of a page button: square up to two digits, wider for longer
@@ -532,13 +531,14 @@ fn number<'a, Message: Clone + 'a>(
         .wrapping(text::Wrapping::None);
     #[cfg(feature = "icedwright")]
     let enabled = message.is_some();
-    let element: Element<'a, Message> = widget::button(container(label).center(Length::Fill))
+    let button = widget::button(container(label).center(Length::Fill))
         .width(Length::Fixed(number_width(page, size)))
         .height(Length::Fixed(metrics.height))
         .padding(0)
-        .on_press_maybe(message)
-        .style(move |theme, status| page_style(&Tokens::of(theme), current, status))
-        .into();
+        .on_press_maybe(message.clone())
+        .style(move |theme, status| page_style(&Tokens::of(theme), current, status));
+    let element: Element<'a, Message> =
+        focusable_message(button, message, Ring::around(radius::MD)).into();
     #[cfg(feature = "icedwright")]
     let element = page_button(element, format!("Page {page}"), current, enabled);
     element

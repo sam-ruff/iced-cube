@@ -125,8 +125,8 @@ fn the_bar_reports_navigation_with_the_current_destination() {
     assert_eq!(
         semantic::yaml(view(Screen::Search, true, 0.0)),
         "- navigation:\n\
-         \x20 - link \"Home\" [current=false]:\n    - text: Home\n\
-         \x20 - link \"Search\" [current]:\n    - text: Search\n\
-         \x20 - link \"Settings\" [current=false]:\n    - text: Settings\n"
+         \x20 - link \"Home\" [disabled=false] [focused=false] [current=false] [focusable]:\n    - text: Home\n\
+         \x20 - link \"Search\" [disabled=false] [focused=false] [current] [focusable]:\n    - text: Search\n\
+         \x20 - link \"Settings\" [disabled=false] [focused=false] [current=false] [focusable]:\n    - text: Settings\n"
     );
 }

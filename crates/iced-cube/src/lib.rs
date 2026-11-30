@@ -38,8 +38,11 @@ pub mod feedback;
 mod fit;
 #[cfg(any(
     feature = "accordion",
+    feature = "bottom-nav",
+    feature = "breadcrumb",
     feature = "button",
     feature = "checkbox",
+    feature = "chip",
     feature = "image-compare",
     feature = "radio",
     feature = "select",

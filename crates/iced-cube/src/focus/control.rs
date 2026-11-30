@@ -59,6 +59,25 @@ pub(crate) fn focusable<'a, Message: 'a>(
     }
 }
 
+/// Makes `content` focusable, sending a copy of `message` on Enter or
+/// Space. Without a message the control is disabled and cannot be focused.
+#[cfg(any(
+    feature = "bottom-nav",
+    feature = "breadcrumb",
+    feature = "chip",
+    feature = "pagination",
+    feature = "status-bar"
+))]
+pub(crate) fn focusable_message<'a, Message: Clone + 'a>(
+    content: impl Into<Element<'a, Message>>,
+    message: Option<Message>,
+    ring: Ring,
+) -> Focus<'a, Message> {
+    let on_activate =
+        message.map(|message| Box::new(move || message.clone()) as OnActivate<'a, Message>);
+    focusable(content, on_activate, ring)
+}
+
 /// A focusable control. Convert it into an [`Element`] to render.
 pub(crate) struct Focus<'a, Message> {
     content: Element<'a, Message>,

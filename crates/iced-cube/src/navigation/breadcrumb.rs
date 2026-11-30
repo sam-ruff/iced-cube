@@ -15,6 +15,7 @@ use iced::widget::{self, button::Status, container, row, text};
 use iced::{Alignment, Background, Border, Color, Element, Length, Padding, Shadow, Theme};
 
 use crate::fit::first_fit;
+use crate::focus::{Ring, focusable_message};
 use crate::icon::{Glyph, themed};
 use crate::keys::{self, Chord, Keymap};
 use crate::lucide;
@@ -286,15 +287,13 @@ fn item<'a, Message: Clone + 'a>(crumb: Crumb<'a, Message>, current: bool) -> El
     let element = crumb_element(label, icon, message, current);
     #[cfg(feature = "icedwright")]
     let element = {
-        let mut annotated = icedwright_probe::semantic(element)
+        icedwright_probe::semantic(element)
             .role(icedwright_probe::role::Link)
             .name(name)
             .current(current)
-            .component("iced_cube::breadcrumb");
-        if !link && !current {
-            annotated = annotated.disabled(true);
-        }
-        annotated.into()
+            .disabled(!link && !current)
+            .component("iced_cube::breadcrumb")
+            .into()
     };
     element
 }
@@ -336,14 +335,14 @@ fn crumb_element<'a, Message: Clone + 'a>(
     };
     // The icon is drawn twice so it follows the label's hover colour: iced
     // tints an svg by its own hover state, not its button's.
-    widget::button(widget::hover(
+    let button = widget::button(widget::hover(
         content(Status::Active),
         content(Status::Hovered),
     ))
     .padding(Padding::from([2.0, 0.0]))
-    .on_press(message)
-    .style(|theme, status| style(&Tokens::of(theme), status))
-    .into()
+    .on_press(message.clone())
+    .style(|theme, status| style(&Tokens::of(theme), status));
+    focusable_message(button, Some(message), Ring::around(radius::SM)).into()
 }
 
 fn divider<'a, Message: 'a>(separator: Separator) -> Element<'a, Message> {
@@ -378,15 +377,17 @@ fn ellipsis<'a, Message: Clone + 'a>(on_expand: Option<Message>) -> Element<'a, 
             .into();
         return element;
     };
-    let element: Element<'a, Message> = widget::button(glyph(Status::Active))
+    let button = widget::button(glyph(Status::Active))
         .padding(Padding::from([4.0, 2.0]))
-        .on_press(message)
-        .style(|theme, status| ellipsis_style(&Tokens::of(theme), status))
-        .into();
+        .on_press(message.clone())
+        .style(|theme, status| ellipsis_style(&Tokens::of(theme), status));
+    let element: Element<'a, Message> =
+        focusable_message(button, Some(message), Ring::around(radius::SM)).into();
     #[cfg(feature = "icedwright")]
     let element = icedwright_probe::semantic(element)
         .role(icedwright_probe::role::Button)
         .name("Show path")
+        .disabled(false)
         .component("iced_cube::breadcrumb")
         .into();
     element
