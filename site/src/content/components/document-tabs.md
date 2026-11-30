@@ -43,6 +43,8 @@ api:
     description: "A subscription that reports when every modifier is released, which ends a walk through recent documents. Map it with Event::from."
   - name: "document_tabs::default_keymap() / action.event(&state)"
     description: "The default shortcuts, and the Event a resolved Action sends."
+  - name: "state.key_event(&keymap, &key)"
+    description: "Turns a keys::Event from keys::subscription() into the Event to pass to state.update, or None when the keymap does not bind it."
   - name: "document_tabs::tab_style(tokens, active, hovered) / strip_style(tokens)"
     description: "The colours of one tab and of the strip behind it."
 ---
