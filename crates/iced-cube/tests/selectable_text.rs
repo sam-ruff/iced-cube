@@ -768,9 +768,13 @@ fn texts_report_their_size_and_caret_positions_inside_a_document() {
     ])
     .into();
     let tree = semantic::Recorder::default().tree(element);
+    // The area counts presses on the probe's clock, so a harness can time
+    // double clicks on it and on its texts.
     assert_eq!(
         semantic::write(&tree),
-        "- document:\n  - text: Hello world\n  - text: Second\n"
+        "- document [prop:click-clock=\"probe\"]:\n\
+         \x20 - text [prop:click-clock=\"probe\"]: Hello world\n\
+         \x20 - text [prop:click-clock=\"probe\"]: Second\n"
     );
     let Some(hello) = tree
         .iter()
@@ -787,4 +791,77 @@ fn texts_report_their_size_and_caret_positions_inside_a_document() {
     let end = geometry.caret(11).map(|point| point.x);
     assert_eq!(start, Some(0.0));
     assert!(space > start && end > space, "{start:?} {space:?} {end:?}");
+}
+
+#[cfg(feature = "icedwright")]
+mod virtual_clock {
+    use std::cell::Cell;
+    use std::time::{Duration, Instant, SystemTime};
+
+    use iced::widget::span;
+    use iced::{Element, Event, Point, mouse};
+    use iced_cube::data::selectable_text::{DOUBLE_CLICK, selectable_text, selection_area};
+
+    use super::{FIRST, Message, semantic};
+
+    thread_local! {
+        static NOW: Cell<Option<Instant>> = const { Cell::new(None) };
+    }
+
+    fn virtual_now() -> Instant {
+        NOW.with(|now| match now.get() {
+            Some(at) => at,
+            None => {
+                let start = Instant::now();
+                now.set(Some(start));
+                start
+            }
+        })
+    }
+
+    fn system_now() -> SystemTime {
+        SystemTime::UNIX_EPOCH
+    }
+
+    fn advance(by: Duration) {
+        let next = virtual_now() + by;
+        NOW.with(|now| now.set(Some(next)));
+    }
+
+    fn view<'a>() -> Element<'a, Message> {
+        selection_area(selectable_text::<String, _>(vec![span(FIRST)]))
+            .on_select(Message::Selected)
+            .into()
+    }
+
+    /// Clicks the first word twice, `gap` apart on the virtual clock, and
+    /// returns what the area selected.
+    fn selected_after(gap: Duration) -> Vec<Message> {
+        icedwright_probe::time::install(virtual_now, system_now);
+        let mut recorder = semantic::Recorder::default();
+        let at = Point::new(4.0, 8.0);
+        let cursor = mouse::Cursor::Available(at);
+        let click = [
+            Event::Mouse(mouse::Event::CursorMoved { position: at }),
+            Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
+            Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)),
+        ];
+        let mut messages = recorder.events(view(), cursor, &click);
+        advance(gap);
+        messages.extend(recorder.events(view(), cursor, &click));
+        messages
+    }
+
+    #[test]
+    fn presses_inside_the_interval_on_the_virtual_clock_select_a_word() {
+        assert_eq!(
+            selected_after(DOUBLE_CLICK),
+            [Message::Selected("alpha".to_owned())]
+        );
+    }
+
+    #[test]
+    fn presses_further_apart_on_the_virtual_clock_do_not() {
+        assert_eq!(selected_after(DOUBLE_CLICK + Duration::from_millis(1)), []);
+    }
 }
