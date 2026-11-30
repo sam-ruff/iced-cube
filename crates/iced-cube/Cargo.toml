@@ -209,6 +209,7 @@ unicode-segmentation = { version = "1.13.3", optional = true }
 futures = "0.3.34"
 iced = { version = "0.14.0", default-features = false, features = ["svg", "advanced", "tiny-skia"] }
 iced_test = "0.14.0"
+icedwright-locator = "=0.0.3"
 icedwright-probe = { version = "0.1.1", features = ["control"] }
 icedwright-protocol = "0.1"
 icedwright-semantics = { version = "=0.0.3", features = ["collect"] }
