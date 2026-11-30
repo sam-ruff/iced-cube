@@ -22,11 +22,15 @@ wayland = ["iced/wayland"]
 thread-pool = ["iced/thread-pool"]
 tokio = ["iced/tokio"]
 # Components describe themselves to icedwright tests and read its clock. Enable it from
-# dev-dependencies only, so release builds compile none of it.
-icedwright = ["dep:icedwright-probe", "dep:icedwright-locator", "dep:icedwright-semantics"]
+# dev-dependencies only, so release builds compile none of it. Needs only icedwright's stable
+# probe line, so any icedwright release works with it.
+icedwright = ["dep:icedwright-probe"]
 # `keys::subscription()` also hears keys an icedwright remote session sends, which iced does
 # not pass to subscriptions. Unix only, like the probe's remote endpoint.
 icedwright-remote = ["icedwright", "icedwright-probe/remote"]
+# The `testing` module's component locators. They are built on icedwright's locator crate,
+# whose 0.0.x releases may break, so this pins the matching release exactly.
+icedwright-locators = ["icedwright", "dep:icedwright-locator", "dep:icedwright-semantics"]
 
 full = [
     "primitives",

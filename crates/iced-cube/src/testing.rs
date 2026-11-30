@@ -1,5 +1,7 @@
 //! Locators that know how iced-cube components are built, for icedwright
-//! tests. Behind the `icedwright` feature.
+//! tests. Behind the `icedwright-locators` feature, which pins the
+//! `icedwright-locator` release it was built against; the `icedwright`
+//! feature alone needs only the stable probe.
 //!
 //! Each one wraps a locator for a component's root node and builds locators
 //! for its parts, so a test says `tree.item(["Projects", "Roadmap"])` rather

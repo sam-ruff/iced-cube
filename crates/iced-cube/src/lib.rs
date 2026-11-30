@@ -73,8 +73,8 @@ pub mod primitives;
 mod shaped;
 #[cfg(any(feature = "dialog", feature = "sidebar", feature = "toast"))]
 mod solid;
-#[cfg(feature = "icedwright")]
-#[cfg_attr(docsrs, doc(cfg(feature = "icedwright")))]
+#[cfg(feature = "icedwright-locators")]
+#[cfg_attr(docsrs, doc(cfg(feature = "icedwright-locators")))]
 pub mod testing;
 pub mod theme;
 #[cfg(any(feature = "calendar", feature = "toast"))]

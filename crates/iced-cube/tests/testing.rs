@@ -1,6 +1,6 @@
 //! Component locators resolve against the trees components report.
 #![cfg(all(
-    feature = "icedwright",
+    feature = "icedwright-locators",
     feature = "tree",
     feature = "tabs",
     feature = "document-tabs",
