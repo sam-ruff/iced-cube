@@ -1,3 +1,13 @@
+## [0.0.22](https://github.com/sam-ruff/iced-cube/compare/v0.0.21...v0.0.22) (2026-11-30)
+
+### ⚠ BREAKING CHANGES
+
+* **testing:** keep the icedwright features on the probe line, and switch tabs from anywhere (#21)
+
+### Features
+
+* **testing:** keep the icedwright features on the probe line, and switch tabs from anywhere ([#21](https://github.com/sam-ruff/iced-cube/issues/21)) ([eb75733](https://github.com/sam-ruff/iced-cube/commit/eb75733b7f7ce6ebca18b119738d1a03c26248c7))
+
 ## [0.0.21](https://github.com/sam-ruff/iced-cube/compare/v0.0.20...v0.0.21) (2026-11-30)
 
 ### Bug Fixes

@@ -1123,7 +1123,7 @@ dependencies = [
 
 [[package]]
 name = "iced-cube"
-version = "0.0.21"
+version = "0.0.22"
 dependencies = [
  "futures",
  "iced",
