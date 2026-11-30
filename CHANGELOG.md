@@ -1,3 +1,9 @@
+## [0.0.23](https://github.com/sam-ruff/iced-cube/compare/v0.0.22...v0.0.23) (2026-11-30)
+
+### Features
+
+* **timeline:** hover, steps placed by time, a ruler and compressed gaps ([#22](https://github.com/sam-ruff/iced-cube/issues/22)) ([89887d0](https://github.com/sam-ruff/iced-cube/commit/89887d08aa9fbe8b67bd27dde109ab49adabc75e))
+
 ## [0.0.22](https://github.com/sam-ruff/iced-cube/compare/v0.0.21...v0.0.22) (2026-11-30)
 
 ### ⚠ BREAKING CHANGES
