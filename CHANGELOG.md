@@ -1,3 +1,9 @@
+## [0.0.21](https://github.com/sam-ruff/iced-cube/compare/v0.0.20...v0.0.21) (2026-11-30)
+
+### Bug Fixes
+
+* **site:** previews report their state so browser tests wait for it ([#17](https://github.com/sam-ruff/iced-cube/issues/17)) ([dcd7199](https://github.com/sam-ruff/iced-cube/commit/dcd7199fe3c5e8e65f8605bdced7e51e2fc0d540))
+
 ## [0.0.20](https://github.com/sam-ruff/iced-cube/compare/v0.0.19...v0.0.20) (2026-11-30)
 
 ### Features
