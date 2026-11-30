@@ -73,7 +73,7 @@ jobs:
           rustup toolchain install stable --profile minimal
           rustup default stable
       - name: Test
-        run: cargo test --locked -p iced-cube --features icedwright
+        run: cargo test --locked -p iced-cube --features icedwright-remote
 
   site:
     name: Docs site

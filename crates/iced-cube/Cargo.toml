@@ -24,6 +24,9 @@ tokio = ["iced/tokio"]
 # Components describe themselves to icedwright tests and read its clock. Enable it from
 # dev-dependencies only, so release builds compile none of it.
 icedwright = ["dep:icedwright-probe", "dep:icedwright-locator", "dep:icedwright-semantics"]
+# `keys::subscription()` also hears keys an icedwright remote session sends, which iced does
+# not pass to subscriptions. Unix only, like the probe's remote endpoint.
+icedwright-remote = ["icedwright", "icedwright-probe/remote"]
 
 full = [
     "primitives",
@@ -189,9 +192,9 @@ calendar = [
 
 [dependencies]
 iced = { version = "0.14.0", default-features = false, features = ["svg", "advanced"] }
-icedwright-locator = { version = "=0.0.1", optional = true }
-icedwright-probe = { version = "0.1", features = ["semantics"], optional = true }
-icedwright-semantics = { version = "=0.0.1", optional = true }
+icedwright-locator = { version = "=0.0.3", optional = true }
+icedwright-probe = { version = "0.1.1", features = ["semantics"], optional = true }
+icedwright-semantics = { version = "=0.0.3", optional = true }
 jiff = { version = "1.0.1", features = ["js"], optional = true }
 lucide-static-svg = "=1.48.0"
 num-traits = { version = "0.2.19", optional = true }
@@ -202,9 +205,9 @@ unicode-segmentation = { version = "1.13.3", optional = true }
 futures = "0.3.34"
 iced = { version = "0.14.0", default-features = false, features = ["svg", "advanced", "tiny-skia"] }
 iced_test = "0.14.0"
-icedwright-probe = { version = "0.1", features = ["control"] }
+icedwright-probe = { version = "0.1.1", features = ["control"] }
 icedwright-protocol = "0.1"
-icedwright-semantics = { version = "=0.0.1", features = ["collect"] }
+icedwright-semantics = { version = "=0.0.3", features = ["collect"] }
 icedwright-types = "0.1"
 jiff = { version = "1.0.1", features = ["tzdb-bundle-always"] }
 png = "0.18.1"

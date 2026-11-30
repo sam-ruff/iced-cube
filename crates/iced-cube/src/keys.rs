@@ -82,7 +82,9 @@ pub struct Event {
 }
 
 /// Key presses that no widget captured, such as a focused text input,
-/// plus lone modifier keys as described on [`Event`].
+/// plus lone modifier keys as described on [`Event`]. With the
+/// `icedwright-remote` feature it also hears the keys an icedwright remote
+/// session sends.
 pub fn subscription() -> Subscription<Event> {
     recipe::from_recipe(Listen)
 }
@@ -102,6 +104,9 @@ impl Recipe for Listen {
     }
 
     fn stream(self: Box<Self>, input: EventStream) -> Stream {
+        #[cfg(all(feature = "icedwright-remote", unix))]
+        let input =
+            iced::futures::stream::select(input, icedwright_probe::remote::synthetic_keys());
         let mut tracker = Tracker::default();
         Box::pin(input.filter_map(move |event| {
             let recipe::Event::Interaction { event, status, .. } = event else {
@@ -743,6 +748,34 @@ mod tests {
         assert_eq!(grouped[1], (Test::Close, vec![chord("Escape")]));
         let closed = keymap.unbind_action(&Test::Open);
         assert_eq!(closed.len(), 1);
+    }
+
+    #[cfg(all(feature = "icedwright-remote", unix))]
+    #[test]
+    fn keys_a_remote_session_sends_reach_the_subscription() {
+        use iced::futures::{FutureExt, StreamExt, stream};
+
+        let mut keys = Box::new(Listen).stream(stream::pending().boxed());
+        let ctrl_k = |modifiers| press(Key::Character("k".into()), modifiers);
+        let hub = icedwright_probe::remote::KeyHub::global();
+        hub.publish(
+            window::Id::unique(),
+            &ctrl_k(Modifiers::SHIFT),
+            Status::Captured,
+        );
+        hub.publish(
+            window::Id::unique(),
+            &ctrl_k(Modifiers::CTRL),
+            Status::Ignored,
+        );
+        assert_eq!(
+            keys.next().now_or_never().flatten(),
+            Some(Event {
+                key: Key::Character("k".into()),
+                modifiers: Modifiers::CTRL
+            })
+        );
+        assert_eq!(keys.next().now_or_never(), None);
     }
 
     fn press(key: Key, modifiers: Modifiers) -> iced::Event {
