@@ -22,7 +22,7 @@ api:
   - name: ".opacity(fraction)"
     description: "How opaque the before image is over the after image in Mode::Overlay. 0.5 by default."
   - name: ".outline(outline) / .outlines(iter)"
-    description: "Rectangles drawn over every image, in image pixels. Outline::new(rect).tone(tone) picks the colour from the theme's shared Tone: Primary (the default), Neutral, Success, Warning or Destructive."
+    description: "Rectangles drawn over every image, in image pixels. Outline::new(rect).tone(tone) picks the colour from the theme's shared Tone: Primary (the default), Neutral, Success, Warning or Destructive. Each line has a contrasting halo, so it shows over light and dark images in either theme."
   - name: ".on_hover(f) / .on_press(f)"
     description: "The image pixel under the pointer when it changes (None once it leaves), and under a press away from the divider."
   - name: ".width(length) / .height(length)"

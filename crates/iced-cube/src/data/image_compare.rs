@@ -23,7 +23,7 @@ use iced::{
 
 use crate::focus;
 use crate::keys::{self, Chord, Keymap};
-use crate::theme::{Tokens, fade, mix, space};
+use crate::theme::{Tokens, fade, mix, on, space};
 
 /// How close to the divider a mouse press grabs it, in logical pixels.
 pub const GRAB: f32 = 8.0;
@@ -527,6 +527,13 @@ pub fn style(tokens: &Tokens, status: Status) -> Style {
     }
 }
 
+/// An outline's line in its tone, and the contrasting halo either side of
+/// it, so it shows over light and dark images in either theme.
+pub fn outline_colours(tokens: &Tokens, tone: Tone) -> (Color, Color) {
+    let line = tone.colour(tokens);
+    (line, on(line))
+}
+
 #[derive(Debug, Default)]
 struct State {
     dragging: bool,
@@ -767,12 +774,23 @@ impl<Message> Widget<Message, Theme, Renderer> for ImageCompare<'_, Message> {
                     let Some(clipped) = rect.intersection(&frame.expand(2.0)) else {
                         continue;
                     };
+                    let (line, halo) = outline_colours(&tokens, outline.tone);
+                    quad(
+                        renderer,
+                        clipped.expand(1.0),
+                        Color::TRANSPARENT,
+                        Border {
+                            color: halo,
+                            width: 4.0,
+                            radius: 3.0.into(),
+                        },
+                    );
                     quad(
                         renderer,
                         clipped,
                         Color::TRANSPARENT,
                         Border {
-                            color: outline.tone.colour(&tokens),
+                            color: line,
                             width: 2.0,
                             radius: 2.0.into(),
                         },
@@ -1232,5 +1250,21 @@ mod tests {
         let outline = Outline::new(Rectangle::default()).tone(Tone::Warning);
         assert_eq!(outline.tone, Tone::Warning);
         assert_eq!(Outline::new(Rectangle::default()).tone, Tone::Primary);
+    }
+
+    #[test]
+    fn outlines_have_a_contrasting_halo_in_both_themes() {
+        for theme in [light(), dark()] {
+            let tokens = Tokens::of(&theme);
+            for tone in Tone::ALL {
+                let (line, halo) = outline_colours(&tokens, tone);
+                assert_eq!(line, tone.colour(&tokens));
+                assert!(
+                    crate::theme::contrast(line, halo) >= 3.0,
+                    "{tone:?}: {}",
+                    crate::theme::contrast(line, halo)
+                );
+            }
+        }
     }
 }
