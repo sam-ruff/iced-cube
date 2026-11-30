@@ -1,6 +1,6 @@
 use iced::widget::{column, text};
-use iced::{Element, Length, Subscription};
-use iced_cube::keys::{self, Keymap};
+use iced::{Element, Length};
+use iced_cube::keys::{Chord, Keymap};
 use iced_cube::primitives::toggle_group::{
     self, Action, Event, State, Variant, item, toggle_group,
 };
@@ -16,7 +16,6 @@ pub enum Range {
 #[derive(Debug, Clone)]
 pub enum Message {
     Range(Event<Range>),
-    Key(keys::Event),
 }
 
 #[derive(Debug)]
@@ -35,39 +34,33 @@ impl Default for Example {
         ]);
         Self {
             range: range.with_selected([Range::Week]).required(true),
-            keymap: toggle_group::default_keymap(),
+            keymap: toggle_group::default_keymap()
+                .bind(Chord::character('l'), Action::Next)
+                .bind(Chord::character('h'), Action::Previous),
         }
     }
 }
 
 impl Example {
     pub fn update(&mut self, message: Message) {
-        let event = match message {
-            Message::Range(event) => Some(event),
-            Message::Key(key) => self
-                .keymap
-                .resolve_event(&key)
-                .and_then(|action| action.event(&self.range)),
-        };
-        if let Some(event) = event {
-            let _ = self.range.update(event);
-        }
+        let Message::Range(event) = message;
+        let _ = self.range.update(event);
     }
 
     pub fn view(&self) -> Element<'_, Message> {
+        // The group resolves its keys itself once it is pressed or reached
+        // with Tab.
         column![
             toggle_group(&self.range)
                 .variant(Variant::Outline)
+                .keymap(self.keymap.clone())
                 .on_event(Message::Range),
-            text("The left and right arrow keys move the selection.").size(14),
+            text("Press the group, then the left and right arrow keys, or H and L, move the selection.")
+                .size(14),
         ]
         .spacing(12)
         .width(Length::Fill)
         .max_width(360)
         .into()
-    }
-
-    pub fn subscription(&self) -> Subscription<Message> {
-        keys::subscription().map(Message::Key)
     }
 }

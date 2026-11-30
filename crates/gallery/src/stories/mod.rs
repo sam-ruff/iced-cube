@@ -259,8 +259,8 @@ crate::stories! {
     }
     ToggleGroupKeyboard => toggle_group::keyboard {
         id: "toggle-group/keyboard", component: "toggle-group", title: "Keyboard shortcuts",
-        description: "The arrow keys move a single-choice group's selection through the default keymap.",
-        file: "toggle_group/keyboard.rs", height: 160, subscription: true,
+        description: "Once pressed or reached with Tab, the arrow keys move a single-choice group's selection, plus two added bindings.",
+        file: "toggle_group/keyboard.rs", height: 160,
     }
     ToggleGroupSegmented => toggle_group::segmented {
         id: "toggle-group/segmented", component: "toggle-group", title: "Segmented control",
@@ -656,6 +656,11 @@ crate::stories! {
         id: "accordion/multiple", component: "accordion", title: "Multiple",
         description: "Sections open and close independently.",
         file: "accordion/multiple.rs",
+    }
+    AccordionKeyboard => accordion::keyboard {
+        id: "accordion/keyboard", component: "accordion", title: "Keyboard shortcuts",
+        description: "Once a heading is pressed or reached with Tab, Up and Down move between sections; opening and closing them all works from anywhere.",
+        file: "accordion/keyboard.rs", height: 360, subscription: true,
     }
     ResizablePanelHorizontal => resizable_panel::horizontal {
         id: "resizable-panel/horizontal", component: "resizable-panel", title: "Horizontal",
