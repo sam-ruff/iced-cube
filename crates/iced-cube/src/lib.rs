@@ -37,6 +37,7 @@ pub mod feedback;
 #[cfg(feature = "breadcrumb")]
 mod fit;
 #[cfg(any(
+    feature = "accordion",
     feature = "button",
     feature = "checkbox",
     feature = "image-compare",

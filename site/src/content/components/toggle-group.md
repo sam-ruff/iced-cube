@@ -40,6 +40,10 @@ api:
     description: "Maps item events to your message, such as Message::Group."
   - name: "toggle_group::default_keymap()"
     description: "The default shortcuts as a Keymap<Action>. Bind, unbind or clear chords to change them."
+  - name: ".keymap(keymap)"
+    description: "Replaces the default keymap a single-choice group resolves keys with while it has focus or was last pressed."
+  - name: "state.key_event(&keymap, &key)"
+    description: "Turns a key press from keys::subscription() into an Event through a keymap of your own, to move the selection from anywhere. Keys a focused group uses never reach the subscription."
   - name: "action.event(&state)"
     description: "Turns a resolved Action (Next or Previous) into the Event to pass to state.update. Multiple-mode groups get None."
 ---
@@ -54,4 +58,4 @@ For a segmented control that spans a settings row, such as System, Light and Dar
 
 Use a single-choice group for a few short options shown side by side, and a [select](../select/) when there are more than four or five. When the options switch between whole views rather than settings, tabs are the clearer choice.
 
-The arrow keys are bound by default because a single-choice group behaves like tabs. They are app-wide, so an app showing tabs, a slider or another group on the same screen should rebind one of them.
+The arrow keys are bound by default because a single-choice group behaves like tabs. As with tabs, they act only while the group has keyboard focus (Tab reaches it and draws a ring) or was the last thing pressed, so several groups, tabs and sliders can share a screen. A press anywhere else hands the keys back. A multiple-choice group takes no keys and no focus stop of its own.

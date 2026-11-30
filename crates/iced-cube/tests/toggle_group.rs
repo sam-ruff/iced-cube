@@ -205,6 +205,178 @@ fn an_outlined_group_is_as_tall_as_a_button() {
     assert_eq!(b.y - a.y, 36.0);
 }
 
+mod support;
+
+use iced::Point;
+use iced::keyboard::{Key, Modifiers, key::Named};
+use iced_cube::Chord;
+use iced_cube::keys::Keymap;
+use iced_cube::primitives::toggle_group::{self, Action};
+
+#[derive(Debug, Clone)]
+enum Keyed {
+    Group(Event<Format>),
+    Typed,
+}
+
+fn single() -> State<Format> {
+    State::single(items())
+        .with_selected([Format::Bold])
+        .required(true)
+}
+
+/// The group with a text input after it, so Tab has somewhere to go.
+fn keyed_view(state: &State<Format>) -> Element<'_, Keyed> {
+    column![
+        toggle_group(state).on_event(Keyed::Group),
+        iced::widget::text_input("", "").on_input(|_| Keyed::Typed),
+    ]
+    .into()
+}
+
+fn keyed_update(state: &mut State<Format>, message: Keyed) {
+    if let Keyed::Group(event) = message {
+        let _ = state.update(event);
+    }
+}
+
+/// Inside the first item, "Bold".
+const FIRST_ITEM: Point = Point::new(12.0, 12.0);
+
+fn named(named: Named) -> Key {
+    Key::Named(named)
+}
+
+#[test]
+fn keys_act_only_after_the_group_is_pressed() {
+    let mut ui = support::Harness::new(single(), keyed_view, keyed_update);
+    assert!(!ui.tap(named(Named::ArrowRight)), "not pressed yet");
+    assert_eq!(ui.state.selected_one(), Some(Format::Bold));
+
+    ui.click(FIRST_ITEM);
+    assert!(ui.tap(named(Named::ArrowRight)));
+    assert_eq!(ui.state.selected_one(), Some(Format::Italic));
+    // The disabled item is skipped on the way round.
+    ui.tap(named(Named::ArrowRight));
+    assert_eq!(ui.state.selected_one(), Some(Format::Bold));
+
+    // A press elsewhere hands the keys back to the rest of the app.
+    ui.click(Point::new(12.0, 500.0));
+    assert!(!ui.tap(named(Named::ArrowLeft)));
+    assert_eq!(ui.state.selected_one(), Some(Format::Bold));
+}
+
+#[test]
+fn tab_focus_gives_the_group_its_keys_and_tab_away_takes_them() {
+    let mut ui = support::Harness::new(single(), keyed_view, keyed_update);
+    ui.focus_next();
+    assert!(ui.tap(named(Named::ArrowLeft)));
+    assert_eq!(ui.state.selected_one(), Some(Format::Italic));
+
+    ui.focus_next();
+    ui.tap(named(Named::ArrowLeft));
+    assert_eq!(
+        ui.state.selected_one(),
+        Some(Format::Italic),
+        "the text input has the keys now"
+    );
+}
+
+#[test]
+fn tab_away_after_a_press_takes_the_keys_too() {
+    let mut ui = support::Harness::new(single(), keyed_view, keyed_update);
+    ui.click(FIRST_ITEM);
+    ui.focus_next();
+    ui.focus_next();
+    ui.tap(named(Named::ArrowRight));
+    assert_eq!(ui.state.selected_one(), Some(Format::Bold));
+}
+
+#[test]
+fn a_changed_keymap_is_used() {
+    fn view(state: &State<Format>) -> Element<'_, Keyed> {
+        let keymap = toggle_group::default_keymap()
+            .unbind(&Chord::named(Named::ArrowRight))
+            .bind(Chord::character('l'), Action::Next);
+        toggle_group(state)
+            .keymap(keymap)
+            .on_event(Keyed::Group)
+            .into()
+    }
+    let mut ui = support::Harness::new(single(), view, keyed_update);
+    ui.focus_next();
+    assert!(!ui.tap(named(Named::ArrowRight)));
+    ui.tap(support::letter('l'));
+    assert_eq!(ui.state.selected_one(), Some(Format::Italic));
+}
+
+#[test]
+fn a_multiple_choice_group_takes_no_keys_or_focus() {
+    let mut ui = support::Harness::new(State::multiple(items()), keyed_view, keyed_update);
+    ui.click(FIRST_ITEM);
+    assert_eq!(ui.state.selected(), [Format::Bold]);
+    assert!(!ui.tap(named(Named::ArrowRight)));
+    // Tab goes straight to the text input.
+    ui.focus_next();
+    ui.type_text("x");
+    assert_eq!(ui.state.selected(), [Format::Bold]);
+}
+
+#[test]
+fn a_group_without_a_handler_takes_no_keys() {
+    fn view(state: &State<Format>) -> Element<'_, Keyed> {
+        toggle_group(state).into()
+    }
+    let mut ui = support::Harness::new(single(), view, keyed_update);
+    ui.focus_next();
+    ui.click(FIRST_ITEM);
+    assert!(!ui.tap(named(Named::ArrowRight)));
+    assert_eq!(ui.state.selected_one(), Some(Format::Bold));
+}
+
+/// Presses `key` as an app with an app-wide chord sees it: a press no
+/// widget captured is what `keys::subscription()` delivers, and goes to
+/// `State::key_event`.
+fn app_press(ui: &mut support::Harness<State<Format>, Keyed>, keymap: &Keymap<Action>, key: Key) {
+    let modifiers = Modifiers::CTRL;
+    if ui.press(modifiers, key.clone()) {
+        return;
+    }
+    let key = iced_cube::keys::Event { key, modifiers };
+    if let Some(event) = ui.state.key_event(keymap, &key) {
+        let _ = ui.state.update(event);
+    }
+}
+
+#[test]
+fn an_app_wide_keymap_moves_the_selection_once_wherever_focus_is() {
+    let keymap = Keymap::new().bind(Chord::character(']').ctrl(), Action::Next);
+    let mut ui = support::Harness::new(single(), keyed_view, keyed_update);
+    app_press(&mut ui, &keymap, support::letter(']'));
+    assert_eq!(
+        ui.state.selected_one(),
+        Some(Format::Italic),
+        "nothing focused"
+    );
+
+    ui.click(FIRST_ITEM);
+    assert_eq!(ui.state.selected_one(), Some(Format::Bold));
+    app_press(&mut ui, &keymap, support::letter(']'));
+    assert_eq!(
+        ui.state.selected_one(),
+        Some(Format::Italic),
+        "group pressed"
+    );
+    ui.focus_next();
+    ui.focus_next();
+    app_press(&mut ui, &keymap, support::letter(']'));
+    assert_eq!(
+        ui.state.selected_one(),
+        Some(Format::Bold),
+        "text input focused"
+    );
+}
+
 #[cfg(feature = "icedwright")]
 #[path = "support/semantic.rs"]
 mod semantic;
@@ -224,5 +396,16 @@ fn a_group_reports_each_item_as_a_toggle_button() {
   - togglebutton "Underline" [disabled] [pressed=false]:
     - text: Underline
 "#
+    );
+}
+
+#[cfg(feature = "icedwright")]
+#[test]
+fn a_single_choice_group_reports_its_focus() {
+    let state = single();
+    let yaml = semantic::yaml(view(&state, Variant::Outline));
+    assert!(
+        yaml.starts_with("- group [focused=false] [focusable]:\n"),
+        "{yaml}"
     );
 }

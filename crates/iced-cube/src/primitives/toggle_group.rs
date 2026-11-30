@@ -5,14 +5,19 @@
 //! [`Mode::Multiple`] each item switches on and off by itself, like the
 //! formatting buttons of a text editor. Disabled items are skipped.
 //!
-//! Keyboard shortcuts resolve through a [`Keymap`] of [`Action`]s; see
-//! [`default_keymap`] and [`crate::keys`].
+//! Shortcuts from [`default_keymap`] move a single-choice group's selection
+//! only while the group has keyboard focus (Tab reaches it) or was the last
+//! thing pressed, so several on one screen never fight over the arrow keys.
+//! To move it from anywhere too, pass the key presses
+//! [`keys::subscription`] delivers to [`State::key_event`] with a keymap of
+//! chords nothing else on the screen uses.
 
 use iced::border::Radius;
 use iced::keyboard::key::Named;
 use iced::widget::{self, button::Status, container, row};
 use iced::{Background, Border, Element, Length, Theme};
 
+use crate::focus;
 use crate::icon::Glyph;
 use crate::keys::{self, Chord, Keymap};
 use crate::natural::natural;
@@ -206,6 +211,16 @@ impl<Id: Copy + PartialEq> State<Id> {
         changed.then(|| self.selected())
     }
 
+    /// Turns a key press from [`keys::subscription`] into an event through
+    /// `keymap`, for shortcuts that work while the group does not have
+    /// focus. Keys the focused group uses never reach the subscription, so
+    /// nothing moves twice.
+    pub fn key_event(&self, keymap: &Keymap<Action>, key: &keys::Event) -> Option<Event<Id>> {
+        keymap
+            .resolve_event(key)
+            .and_then(|action| action.event(self))
+    }
+
     fn toggle(&mut self, id: Id) -> bool {
         let Some(index) = self.enabled_index(id) else {
             return false;
@@ -308,10 +323,9 @@ impl keys::Action for Action {
 /// | `ArrowLeft` | [`Action::Previous`] |
 ///
 /// These are the keys tabs use, since a single-choice group switches views
-/// the same way. The app resolves them from [`keys::subscription`], so with
-/// a second group, an accordion or a calendar alongside, resolve this
-/// keymap only while the group is what the user is working in, or rebind
-/// one of them.
+/// the same way. The group resolves them itself while it has keyboard focus
+/// or was the last thing pressed. Pass a changed keymap with
+/// [`ToggleGroup::keymap`].
 pub fn default_keymap() -> Keymap<Action> {
     Keymap::new()
         .bind(Chord::named(Named::ArrowRight), Action::Next)
@@ -325,6 +339,7 @@ pub struct ToggleGroup<'a, Id, Message> {
     size: Size,
     width: Length,
     height: Option<f32>,
+    keymap: Keymap<Action>,
     on_event: Option<Box<dyn Fn(Event<Id>) -> Message + 'a>>,
 }
 
@@ -337,6 +352,7 @@ pub fn toggle_group<Id, Message>(state: &State<Id>) -> ToggleGroup<'_, Id, Messa
         size: Size::default(),
         width: Length::Shrink,
         height: None,
+        keymap: default_keymap(),
         on_event: None,
     }
 }
@@ -349,6 +365,7 @@ impl<Id: std::fmt::Debug, Message> std::fmt::Debug for ToggleGroup<'_, Id, Messa
             .field("size", &self.size)
             .field("width", &self.width)
             .field("height", &self.height)
+            .field("keymap", &self.keymap)
             .field("enabled", &self.on_event.is_some())
             .finish()
     }
@@ -376,6 +393,13 @@ impl<'a, Id, Message> ToggleGroup<'a, Id, Message> {
     /// The group's height, overriding the size's. A touch screen wants 48.
     pub fn height(mut self, height: f32) -> Self {
         self.height = Some(height);
+        self
+    }
+
+    /// Replaces the [`default_keymap`] a single-choice group resolves keys
+    /// with while it has keyboard focus or was the last thing pressed.
+    pub fn keymap(mut self, keymap: Keymap<Action>) -> Self {
+        self.keymap = keymap;
         self
     }
 
@@ -417,6 +441,7 @@ where
             size,
             width,
             height,
+            keymap,
             on_event,
         } = group;
         let len = state.items.len();
@@ -490,6 +515,18 @@ where
                     .style(move |theme: &Theme| group_style(&Tokens::of(theme), variant, enabled));
                 if shrink { natural(group) } else { group.into() }
             }
+        };
+        // Only a single-choice group moves with the keyboard, so only it
+        // takes focus.
+        let element = match on_event {
+            Some(on_event) if state.mode == Mode::Single => {
+                focus::keyed(element, keymap, move |action: Action| {
+                    action.event(state).map(&on_event).into_iter().collect()
+                })
+                .radius(radius::MD)
+                .into()
+            }
+            _ => element,
         };
         #[cfg(feature = "icedwright")]
         let element = icedwright_probe::semantic(element)
@@ -752,6 +789,23 @@ mod tests {
         let multiple = State::multiple(items());
         assert_eq!(Action::Next.event(&multiple), None);
         assert_eq!(Action::Previous.event(&multiple), None);
+    }
+
+    #[test]
+    fn key_events_resolve_through_the_given_keymap() {
+        let key = |chord: &str| {
+            let chord: Chord = chord.parse().unwrap();
+            keys::Event {
+                key: chord.key().clone(),
+                modifiers: chord.modifiers(),
+            }
+        };
+        let keymap = Keymap::new().bind("Ctrl+]".parse().unwrap(), Action::Next);
+        let single = State::single(items()).with_selected([0]);
+        assert_eq!(single.key_event(&keymap, &key("Ctrl+]")), Some(Event::Next));
+        assert_eq!(single.key_event(&keymap, &key("ArrowRight")), None);
+        let multiple = State::multiple(items());
+        assert_eq!(multiple.key_event(&keymap, &key("Ctrl+]")), None);
     }
 
     #[test]

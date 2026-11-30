@@ -259,8 +259,8 @@ crate::stories! {
     }
     ToggleGroupKeyboard => toggle_group::keyboard {
         id: "toggle-group/keyboard", component: "toggle-group", title: "Keyboard shortcuts",
-        description: "The arrow keys move a single-choice group's selection through the default keymap.",
-        file: "toggle_group/keyboard.rs", height: 160, subscription: true,
+        description: "Once pressed or reached with Tab, the arrow keys move a single-choice group's selection, plus two added bindings.",
+        file: "toggle_group/keyboard.rs", height: 160,
     }
     ToggleGroupSegmented => toggle_group::segmented {
         id: "toggle-group/segmented", component: "toggle-group", title: "Segmented control",
@@ -656,6 +656,11 @@ crate::stories! {
         id: "accordion/multiple", component: "accordion", title: "Multiple",
         description: "Sections open and close independently.",
         file: "accordion/multiple.rs",
+    }
+    AccordionKeyboard => accordion::keyboard {
+        id: "accordion/keyboard", component: "accordion", title: "Keyboard shortcuts",
+        description: "Once a heading is pressed or reached with Tab, Up and Down move between sections; opening and closing them all works from anywhere.",
+        file: "accordion/keyboard.rs", height: 360, subscription: true,
     }
     ResizablePanelHorizontal => resizable_panel::horizontal {
         id: "resizable-panel/horizontal", component: "resizable-panel", title: "Horizontal",
@@ -1081,6 +1086,21 @@ crate::stories! {
         id: "timeline/lanes", component: "timeline", title: "Lanes",
         description: "Labelled lanes under the track show work that ran across several steps.",
         file: "timeline/lanes.rs", height: 200,
+    }
+    TimelineHover => timeline::hover {
+        id: "timeline/hover", component: "timeline", title: "Hover preview",
+        description: "Moving over the track reports the step under the pointer, so the app previews it without selecting it.",
+        file: "timeline/hover.rs", height: 160,
+    }
+    TimelineTimed => timeline::timed {
+        id: "timeline/timed", component: "timeline", title: "Placed by time",
+        description: "Steps sit by when they began, with a ruler of round times below the track.",
+        file: "timeline/timed.rs", height: 180,
+    }
+    TimelineGaps => timeline::gaps {
+        id: "timeline/gaps", component: "timeline", title: "Compressed gaps",
+        description: "A ten-minute wait is drawn as three seconds with a break in the rail, so the busy steps either side stay apart.",
+        file: "timeline/gaps.rs", height: 200,
     }
     TimelineKeyboard => timeline::keyboard {
         id: "timeline/keyboard", component: "timeline", title: "Keyboard shortcuts",

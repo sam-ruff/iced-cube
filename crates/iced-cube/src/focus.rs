@@ -26,17 +26,24 @@ mod control;
 pub(crate) use control::{Ring, focusable};
 
 #[cfg(any(
+    feature = "accordion",
     feature = "image-compare",
     feature = "slider",
     feature = "tabs",
-    feature = "timeline"
+    feature = "timeline",
+    feature = "toggle-group"
 ))]
 mod keyed;
 
 #[cfg(any(feature = "image-compare", feature = "timeline"))]
 pub(crate) use keyed::Scope;
 
-#[cfg(any(feature = "slider", feature = "tabs"))]
+#[cfg(any(
+    feature = "accordion",
+    feature = "slider",
+    feature = "tabs",
+    feature = "toggle-group"
+))]
 pub(crate) use keyed::keyed;
 
 use iced::advanced::widget::Operation;

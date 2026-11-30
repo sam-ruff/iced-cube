@@ -2,14 +2,24 @@
 //!
 //! [`State`] tracks which sections are open. In [`Mode::Single`] opening a
 //! section closes the others; in [`Mode::Multiple`] each one is independent.
+//!
+//! Shortcuts from [`default_keymap`] act only while a section header has
+//! keyboard focus (Tab reaches each one) or was the last thing pressed, so
+//! the arrow keys stay with scrolling content and other controls the rest
+//! of the time. To expand and collapse every section from anywhere, pass
+//! the key presses [`keys::subscription`] delivers to [`State::key_events`]
+//! with [`app_keymap`].
+
+use std::rc::Rc;
 
 use iced::keyboard::key::Named;
 use iced::widget::{self, button::Status, column, container, row, rule, text};
 use iced::{Alignment, Element, Length, Theme};
 
+use crate::focus;
 use crate::icon::{opacity, themed};
 use crate::keys::{self, Chord, Keymap};
-use crate::theme::{Tokens, fade, mix, space, text_size};
+use crate::theme::{Tokens, fade, mix, radius, space, text_size};
 
 /// How many sections may be open at once.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -103,6 +113,23 @@ impl<Id: Copy + PartialEq> State<Id> {
             }
         }
     }
+
+    /// Turns a key press from [`keys::subscription`] into events through
+    /// `keymap`, usually [`app_keymap`], given every section id in display
+    /// order, for shortcuts that work while no header has focus. Keys a
+    /// focused header uses never reach the subscription, so nothing happens
+    /// twice.
+    pub fn key_events(
+        &self,
+        keymap: &Keymap<Action>,
+        sections: &[Id],
+        key: &keys::Event,
+    ) -> Vec<Event<Id>> {
+        keymap
+            .resolve_event(key)
+            .map(|action| action.events(self, sections))
+            .unwrap_or_default()
+    }
 }
 
 /// What an accordion keyboard shortcut does.
@@ -114,17 +141,22 @@ pub enum Action {
     Previous,
     ExpandAll,
     CollapseAll,
+    /// Opens or closes the section whose header has the keys.
+    Toggle,
 }
 
 impl Action {
     /// The events this action sends to `state`, given every section id in
-    /// display order. `ExpandAll` does nothing in [`Mode::Single`].
+    /// display order. `ExpandAll` does nothing in [`Mode::Single`], and
+    /// `Toggle` nothing here, since it needs a header; see
+    /// [`header_events`](Self::header_events).
     pub fn events<Id: Copy + PartialEq>(
         self,
         state: &State<Id>,
         sections: &[Id],
     ) -> Vec<Event<Id>> {
         match self {
+            Action::Toggle => Vec::new(),
             Action::Next => step(state, sections, true),
             Action::Previous => step(state, sections, false),
             Action::ExpandAll if state.mode == Mode::Single => Vec::new(),
@@ -134,6 +166,21 @@ impl Action {
                 .map(|id| Event::Open(*id))
                 .collect(),
             Action::CollapseAll => state.open.iter().map(|id| Event::Close(*id)).collect(),
+        }
+    }
+
+    /// The events this action sends when the header of section `header`
+    /// resolved it: `Toggle` opens or closes that section, and the rest act
+    /// as [`events`](Self::events).
+    pub fn header_events<Id: Copy + PartialEq>(
+        self,
+        state: &State<Id>,
+        sections: &[Id],
+        header: Id,
+    ) -> Vec<Event<Id>> {
+        match self {
+            Action::Toggle => vec![Event::Toggle(header)],
+            _ => self.events(state, sections),
         }
     }
 }
@@ -168,6 +215,7 @@ impl keys::Action for Action {
         Action::Previous,
         Action::ExpandAll,
         Action::CollapseAll,
+        Action::Toggle,
     ];
 
     fn defaults() -> Keymap<Self> {
@@ -180,6 +228,7 @@ impl keys::Action for Action {
             Action::Previous => "Previous",
             Action::ExpandAll => "ExpandAll",
             Action::CollapseAll => "CollapseAll",
+            Action::Toggle => "Toggle",
         }
     }
 
@@ -193,6 +242,7 @@ impl keys::Action for Action {
             }
             Action::ExpandAll => "Opens every section. Only applies when several may be open.",
             Action::CollapseAll => "Closes every open section.",
+            Action::Toggle => "Opens or closes the section whose header has focus.",
         }
     }
 }
@@ -205,13 +255,32 @@ impl keys::Action for Action {
 /// | `ArrowUp` | [`Action::Previous`] |
 /// | `Ctrl+Shift+ArrowDown` | [`Action::ExpandAll`] |
 /// | `Ctrl+Shift+ArrowUp` | [`Action::CollapseAll`] |
+/// | `Enter`, `Space` | [`Action::Toggle`] |
 ///
-/// Shortcuts are app-wide, so an app with scrolling content or other
-/// arrow-driven components may want to unbind the plain arrows.
+/// The accordion resolves them itself while a header has keyboard focus or
+/// was the last thing pressed. Pass a changed keymap with
+/// [`Accordion::keymap`]. To expand and collapse from anywhere, pass key
+/// presses to [`State::key_events`] with [`app_keymap`].
 pub fn default_keymap() -> Keymap<Action> {
-    Keymap::new()
+    app_keymap()
         .bind(Chord::named(Named::ArrowDown), Action::Next)
         .bind(Chord::named(Named::ArrowUp), Action::Previous)
+        .bind(Chord::named(Named::Enter), Action::Toggle)
+        .bind(Chord::named(Named::Space), Action::Toggle)
+}
+
+/// The shortcuts that work from anywhere in the app, for
+/// [`State::key_events`]:
+///
+/// | Keys | Action |
+/// | --- | --- |
+/// | `Ctrl+Shift+ArrowDown` | [`Action::ExpandAll`] |
+/// | `Ctrl+Shift+ArrowUp` | [`Action::CollapseAll`] |
+///
+/// The plain arrows are left out, since scrolling content and other
+/// controls use them.
+pub fn app_keymap() -> Keymap<Action> {
+    Keymap::new()
         .bind(
             Chord::named(Named::ArrowDown).ctrl().shift(),
             Action::ExpandAll,
@@ -226,6 +295,7 @@ pub fn default_keymap() -> Keymap<Action> {
 pub struct Accordion<'a, Id, Message> {
     state: &'a State<Id>,
     items: Vec<(Id, text::Fragment<'a>, Element<'a, Message>)>,
+    keymap: Keymap<Action>,
     on_event: Option<Box<dyn Fn(Event<Id>) -> Message + 'a>>,
 }
 
@@ -235,6 +305,7 @@ pub fn accordion<Id, Message>(state: &State<Id>) -> Accordion<'_, Id, Message> {
     Accordion {
         state,
         items: Vec::new(),
+        keymap: default_keymap(),
         on_event: None,
     }
 }
@@ -261,11 +332,21 @@ impl<'a, Id, Message> Accordion<'a, Id, Message> {
         self
     }
 
+    /// Replaces the [`default_keymap`] the headers resolve keys with while
+    /// one has keyboard focus or was the last thing pressed.
+    pub fn keymap(mut self, keymap: Keymap<Action>) -> Self {
+        self.keymap = keymap;
+        self
+    }
+
     pub fn on_event(mut self, on_event: impl Fn(Event<Id>) -> Message + 'a) -> Self {
         self.on_event = Some(Box::new(on_event));
         self
     }
 }
+
+/// What a header does with a resolved shortcut: the messages to send.
+type OnAction<'a, Message> = Box<dyn Fn(Action) -> Vec<Message> + 'a>;
 
 impl<'a, Id, Message> From<Accordion<'a, Id, Message>> for Element<'a, Message>
 where
@@ -276,15 +357,29 @@ where
         let Accordion {
             state,
             items,
+            keymap,
             on_event,
         } = accordion;
+        let sections: Rc<[Id]> = items.iter().map(|(id, _, _)| *id).collect();
+        let on_event: Option<Rc<dyn Fn(Event<Id>) -> Message + 'a>> = on_event.map(Rc::from);
 
         column(items.into_iter().map(|(id, title, content)| {
             let open = state.is_open(id);
+            let keys = on_event.as_ref().map(|on_event| {
+                let (on_event, sections) = (Rc::clone(on_event), Rc::clone(&sections));
+                let on_action: OnAction<'a, Message> = Box::new(move |action: Action| {
+                    action
+                        .header_events(state, &sections, id)
+                        .into_iter()
+                        .map(|event| on_event(event))
+                        .collect()
+                });
+                (keymap.clone(), on_action)
+            });
             let message = on_event
                 .as_ref()
                 .map(|on_event| on_event(Event::Toggle(id)));
-            section(title, content, open, message)
+            section(title, content, open, message, keys)
         }))
         .width(Length::Fill)
         .into()
@@ -296,6 +391,7 @@ fn section<'a, Message: Clone + 'a>(
     content: Element<'a, Message>,
     open: bool,
     message: Option<Message>,
+    keys: Option<(Keymap<Action>, OnAction<'a, Message>)>,
 ) -> Element<'a, Message> {
     let enabled = message.is_some();
     #[cfg(feature = "icedwright")]
@@ -326,6 +422,14 @@ fn section<'a, Message: Clone + 'a>(
     .padding([space::MD, 0.0])
     .on_press_maybe(message)
     .style(|theme, status| style(&Tokens::of(theme), status));
+    // Each header takes focus and keys, rather than the whole accordion,
+    // so arrow keys pressed in a section's content stay with it.
+    let header: Element<'a, Message> = match keys {
+        Some((keymap, on_action)) => focus::keyed(header, keymap, on_action)
+            .radius(radius::SM)
+            .into(),
+        None => header.into(),
+    };
     #[cfg(feature = "icedwright")]
     let header = {
         let mut annotated = icedwright_probe::semantic(header)
@@ -475,6 +579,57 @@ mod tests {
             .bind("N".parse().unwrap(), Action::Next);
         assert_eq!(resolve(&custom, "ArrowDown"), None);
         assert_eq!(resolve(&custom, "n"), Some(Action::Next));
+    }
+
+    #[test]
+    fn toggle_acts_on_the_header_that_resolved_it() {
+        let sections = [1, 2];
+        let state = State::new(Mode::Single).with_open(1);
+        assert!(Action::Toggle.events(&state, &sections).is_empty());
+        assert_eq!(
+            Action::Toggle.header_events(&state, &sections, 2),
+            [Event::Toggle(2)]
+        );
+        assert_eq!(
+            Action::Next.header_events(&state, &sections, 1),
+            Action::Next.events(&state, &sections)
+        );
+        let keymap = default_keymap();
+        for chord in ["Enter", "Space"] {
+            let chord: Chord = chord.parse().unwrap();
+            assert_eq!(
+                keymap.resolve(chord.key(), chord.modifiers()),
+                Some(Action::Toggle)
+            );
+        }
+    }
+
+    #[test]
+    fn app_keymap_holds_only_the_expand_and_collapse_chords() {
+        let keymap = app_keymap();
+        assert_eq!(keymap.len(), 2);
+        let key = |chord: &str| {
+            let chord: Chord = chord.parse().unwrap();
+            keys::Event {
+                key: chord.key().clone(),
+                modifiers: chord.modifiers(),
+            }
+        };
+        let sections = [1, 2];
+        let state = State::new(Mode::Multiple).with_open(2);
+        assert_eq!(
+            state.key_events(&keymap, &sections, &key("Ctrl+Shift+ArrowDown")),
+            [Event::Open(1)]
+        );
+        assert_eq!(
+            state.key_events(&keymap, &sections, &key("Ctrl+Shift+ArrowUp")),
+            [Event::Close(2)]
+        );
+        assert!(
+            state
+                .key_events(&keymap, &sections, &key("ArrowDown"))
+                .is_empty()
+        );
     }
 
     #[test]

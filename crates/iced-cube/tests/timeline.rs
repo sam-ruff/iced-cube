@@ -1,8 +1,11 @@
 #![cfg(feature = "timeline")]
 
+use std::time::Duration;
+
 use iced::{Element, Event, Point, Settings, Size, mouse, touch};
 use iced_cube::data::timeline::{
-    self, Action, LABEL_WIDTH, PLAYHEAD_RADIUS, Span, TRACK_HEIGHT, Tone, lane, track_bounds,
+    self, Action, LABEL_WIDTH, PLAYHEAD_RADIUS, RULER_HEIGHT, Span, TRACK_HEIGHT, Timing, Tone,
+    lane, track_bounds,
 };
 use iced_test::simulator::Simulator;
 
@@ -332,9 +335,210 @@ fn a_changed_keymap_is_used() {
     assert_eq!(ui.state, 1);
 }
 
+#[derive(Debug, Clone, PartialEq)]
+enum Hover {
+    Step(usize),
+    Over(Option<usize>),
+}
+
+fn hovering(current: usize) -> Element<'static, Hover> {
+    timeline::timeline(STEPS, current)
+        .on_select(Hover::Step)
+        .on_hover(Hover::Over)
+        .into()
+}
+
+#[test]
+fn hovering_reports_each_step_under_the_pointer_once_and_none_on_leaving() {
+    let mut ui = Simulator::with_size(Settings::default(), Size::new(WIDTH, 200.0), hovering(0));
+    let y = TRACK_HEIGHT / 2.0;
+    ui.simulate([
+        moved(step_x(1), y),
+        moved(step_x(1) + 3.0, y),
+        moved(step_x(3), y),
+        // Below the timeline is off it.
+        moved(step_x(3), 150.0),
+        moved(step_x(2), y),
+        Event::Mouse(mouse::Event::CursorLeft),
+    ]);
+    assert_eq!(
+        ui.into_messages().collect::<Vec<_>>(),
+        vec![
+            Hover::Over(Some(1)),
+            Hover::Over(Some(3)),
+            Hover::Over(None),
+            Hover::Over(Some(2)),
+            Hover::Over(None),
+        ]
+    );
+}
+
+#[test]
+fn hovering_never_selects_and_a_press_still_does() {
+    let mut ui = Simulator::with_size(Settings::default(), Size::new(WIDTH, 200.0), hovering(0));
+    let y = TRACK_HEIGHT / 2.0;
+    ui.point_at(Point::new(step_x(4), y));
+    ui.simulate([moved(step_x(4), y), pressed(), released()]);
+    assert_eq!(
+        ui.into_messages().collect::<Vec<_>>(),
+        vec![Hover::Over(Some(4)), Hover::Step(4)]
+    );
+}
+
+#[test]
+fn a_read_only_timeline_still_reports_hover_but_never_selects() {
+    let element: Element<'_, Hover> = timeline::timeline(STEPS, 0).on_hover(Hover::Over).into();
+    let mut ui = Simulator::with_size(Settings::default(), Size::new(WIDTH, 200.0), element);
+    let y = TRACK_HEIGHT / 2.0;
+    ui.point_at(Point::new(step_x(2), y));
+    ui.simulate([moved(step_x(2), y), pressed(), released()]);
+    assert_eq!(
+        ui.into_messages().collect::<Vec<_>>(),
+        vec![Hover::Over(Some(2))]
+    );
+}
+
+#[test]
+fn dragging_sends_selections_and_no_hover() {
+    let mut ui = Simulator::with_size(Settings::default(), Size::new(WIDTH, 200.0), hovering(0));
+    let y = TRACK_HEIGHT / 2.0;
+    ui.point_at(Point::new(step_x(1), y));
+    ui.simulate([
+        moved(step_x(1), y),
+        pressed(),
+        moved(step_x(3), y),
+        released(),
+        moved(step_x(2), y),
+    ]);
+    assert_eq!(
+        ui.into_messages().collect::<Vec<_>>(),
+        vec![
+            Hover::Over(Some(1)),
+            Hover::Step(1),
+            Hover::Step(3),
+            Hover::Over(Some(2)),
+        ]
+    );
+}
+
+/// Seconds between steps that bunch up early and then wait a long time.
+const TIMES: [u64; 5] = [0, 1, 2, 3, 60];
+
+fn times() -> [Duration; 5] {
+    TIMES.map(Duration::from_secs)
+}
+
+/// The x of timed step `index` on a timeline with no lanes.
+fn timed_x(timing: &Timing, index: usize) -> f32 {
+    let bounds = iced::Rectangle::new(Point::ORIGIN, Size::new(WIDTH, TRACK_HEIGHT));
+    let track = track_bounds(bounds, 0.0);
+    track.x + track.width * timing.positions()[index]
+}
+
+#[test]
+fn timed_steps_are_picked_where_their_time_puts_them() {
+    let timing = Timing::new(&times(), None, None);
+    let x = timed_x(&timing, 3);
+    // Evenly spread, step 3 would sit far to the right of here.
+    assert!(x < step_x(2));
+    let mut ui = simulator(
+        timeline::timeline(STEPS, 0)
+            .times(times())
+            .on_select(Message::Step)
+            .into(),
+    );
+    ui.point_at(Point::new(x, TRACK_HEIGHT / 2.0));
+    ui.simulate([pressed(), released()]);
+    ui.point_at(Point::new(step_x(3), TRACK_HEIGHT / 2.0));
+    ui.simulate([pressed(), released()]);
+    assert_eq!(
+        ui.into_messages().collect::<Vec<_>>(),
+        vec![Message::Step(3), Message::Step(4)]
+    );
+}
+
+#[test]
+fn a_compressed_gap_brings_the_late_step_closer() {
+    let gap = Duration::from_secs(1);
+    let timing = Timing::new(&times(), None, Some(gap));
+    assert_eq!(timing.breaks().len(), 1);
+    let x = timed_x(&timing, 3);
+    assert!(
+        x > step_x(2),
+        "the early steps spread out once the wait is short"
+    );
+    let mut ui = simulator(
+        timeline::timeline(STEPS, 0)
+            .times(times())
+            .compress_gaps(gap)
+            .on_select(Message::Step)
+            .into(),
+    );
+    ui.point_at(Point::new(x, TRACK_HEIGHT / 2.0));
+    ui.simulate([pressed(), released()]);
+    assert_eq!(
+        ui.into_messages().collect::<Vec<_>>(),
+        vec![Message::Step(3)]
+    );
+}
+
+#[test]
+fn hovering_a_timed_timeline_reports_the_step_by_time() {
+    let timing = Timing::new(&times(), None, None);
+    let element: Element<'_, Hover> = timeline::timeline(STEPS, 0)
+        .times(times())
+        .on_select(Hover::Step)
+        .on_hover(Hover::Over)
+        .into();
+    let mut ui = Simulator::with_size(Settings::default(), Size::new(WIDTH, 200.0), element);
+    ui.simulate([moved(timed_x(&timing, 2), TRACK_HEIGHT / 2.0)]);
+    assert_eq!(
+        ui.into_messages().collect::<Vec<_>>(),
+        vec![Hover::Over(Some(2))]
+    );
+}
+
+#[test]
+fn the_ruler_adds_a_row_below_the_track() {
+    let element: Element<'_, Message> = iced::widget::column![
+        timeline::timeline(STEPS, 0)
+            .times(times())
+            .ruler(true)
+            .on_select(Message::Step),
+        iced::widget::text("Below"),
+    ]
+    .into();
+    let mut ui = simulator(element);
+    let below = ui.find("Below").expect("text under the timeline").bounds();
+    assert_eq!(below.y, TRACK_HEIGHT + RULER_HEIGHT);
+
+    // A press on the ruler row scrubs like the track.
+    ui.point_at(Point::new(WIDTH - 2.0, TRACK_HEIGHT + RULER_HEIGHT / 2.0));
+    ui.simulate([pressed(), released()]);
+    assert_eq!(
+        ui.into_messages().collect::<Vec<_>>(),
+        vec![Message::Step(4)]
+    );
+}
+
 #[cfg(feature = "icedwright")]
 #[path = "support/semantic.rs"]
 mod semantic;
+
+#[cfg(feature = "icedwright")]
+#[test]
+fn a_timed_timeline_reports_when_the_current_step_began() {
+    let element: Element<'_, Message> = timeline::timeline(STEPS, 4)
+        .times(times())
+        .ruler(true)
+        .on_select(Message::Step)
+        .into();
+    assert_eq!(
+        semantic::yaml(element),
+        "- slider \"Timeline\" [focused=false] [focusable] [value=4] [min=0] [max=4] \
+         [prop:time_ms=\"60000\"]\n"
+    );
+}
 
 #[cfg(feature = "icedwright")]
 #[test]

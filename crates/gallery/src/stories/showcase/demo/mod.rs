@@ -240,7 +240,7 @@ impl Default for Keymaps {
                     Chord::character('[').ctrl(),
                     document_tabs::Action::Previous,
                 ),
-            accordion: accordion::default_keymap(),
+            accordion: accordion::app_keymap(),
             // F10 opens the menu, as it opens a menu bar on the desktop.
             menu: dropdown_menu::default_keymap()
                 .bind(Chord::named(Named::F10), dropdown_menu::Action::Open),
@@ -754,14 +754,17 @@ impl Example {
         }
     }
 
+    /// The runbook headers resolve Up and Down themselves while pressed or
+    /// focused; from anywhere else only the expand and collapse chords act.
     fn overview_key(&mut self, key: &keys::Event) -> bool {
-        let Some(action) = self.keys.accordion.resolve_event(key) else {
-            return false;
-        };
-        for event in action.events(&self.runbooks, &RUNBOOKS) {
+        let events = self
+            .runbooks
+            .key_events(&self.keys.accordion, &RUNBOOKS, key);
+        let handled = !events.is_empty();
+        for event in events {
             let _ = self.runbooks.update(event);
         }
-        true
+        handled
     }
 
     /// The job tabs first, then search, then the list while it shows.

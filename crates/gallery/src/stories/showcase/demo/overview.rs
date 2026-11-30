@@ -114,7 +114,7 @@ impl Example {
 
         let runbooks = card()
             .title("Runbooks")
-            .description("What to do when things go wrong. Up and Down move between them.")
+            .description("What to do when things go wrong. Press a heading, then Up and Down move between them.")
             .body(
                 accordion(&self.runbooks)
                     .item(

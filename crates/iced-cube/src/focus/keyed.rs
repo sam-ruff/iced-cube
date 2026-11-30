@@ -72,10 +72,20 @@ fn press_inside(event: &Event, cursor: mouse::Cursor, area: Rectangle) -> Option
     }
 }
 
-#[cfg(any(feature = "slider", feature = "tabs"))]
+#[cfg(any(
+    feature = "accordion",
+    feature = "slider",
+    feature = "tabs",
+    feature = "toggle-group"
+))]
 pub(crate) use widget::keyed;
 
-#[cfg(any(feature = "slider", feature = "tabs"))]
+#[cfg(any(
+    feature = "accordion",
+    feature = "slider",
+    feature = "tabs",
+    feature = "toggle-group"
+))]
 mod widget {
     use iced::advanced::layout::{self, Layout};
     use iced::advanced::widget::{Operation, Tree, Widget, tree};

@@ -4,11 +4,23 @@
 //! show spans over ranges of steps, such as tasks that ran across several.
 //!
 //! The app owns the current step. Pressing or dragging along the track, or
-//! a shortcut from [`default_keymap`], picks another one. Shortcuts act
-//! only while the timeline has keyboard focus (Tab reaches it) or was the
-//! last thing pressed, so several on one screen never fight over keys.
+//! a shortcut from [`default_keymap`], picks another one, and
+//! [`Timeline::on_hover`] reports the step under the pointer so the app can
+//! preview it. Shortcuts act only while the timeline has keyboard focus
+//! (Tab reaches it) or was the last thing pressed, so several on one screen
+//! never fight over keys.
+//!
+//! Steps sit evenly by default. Give each one a time with
+//! [`Timeline::times`] to place them by when they happened, add a labelled
+//! [`ruler`](Timeline::ruler), and shorten long idle stretches with
+//! [`Timeline::compress_gaps`].
+
+mod timing;
+
+pub use timing::{Break, MARK_SPACING, Mark, Timing, time_label};
 
 use std::borrow::Cow;
+use std::time::Duration;
 
 use iced::advanced::layout::{self, Layout};
 use iced::advanced::text as core_text;
@@ -36,10 +48,18 @@ pub const LABEL_WIDTH: f32 = 96.0;
 pub const PLAYHEAD_RADIUS: f32 = 6.0;
 /// Steps that a page action moves.
 pub const PAGE: usize = 10;
+/// Height of the time ruler below the track and lanes.
+pub const RULER_HEIGHT: f32 = 20.0;
 
 const RAIL_HEIGHT: f32 = 4.0;
 const TICK_WIDTH: f32 = 2.0;
 const BAR_HEIGHT: f32 = 8.0;
+const MARK_HEIGHT: f32 = 4.0;
+/// The space left either side of a break in the rail and lane bars.
+const BREAK_INSET: f32 = 2.0;
+/// Ruler labels closer than this to an edge line up with it instead of
+/// centring on their mark.
+const EDGE_LABEL: f32 = 24.0;
 
 /// What a step or span signals.
 pub use crate::theme::Tone;
@@ -107,7 +127,14 @@ pub struct Timeline<'a, Message> {
     width: Length,
     name: text::Fragment<'a>,
     keymap: Keymap<Action>,
+    times: Vec<Duration>,
+    end: Option<Duration>,
+    compress: Option<Duration>,
+    timing: Option<Timing>,
+    ruler: bool,
+    format: Option<Box<dyn Fn(Duration) -> String + 'a>>,
     on_select: Option<Box<dyn Fn(usize) -> Message + 'a>>,
+    on_hover: Option<Box<dyn Fn(Option<usize>) -> Message + 'a>>,
 }
 
 impl<Message> std::fmt::Debug for Timeline<'_, Message> {
@@ -120,7 +147,10 @@ impl<Message> std::fmt::Debug for Timeline<'_, Message> {
             .field("width", &self.width)
             .field("name", &self.name)
             .field("keymap", &self.keymap)
+            .field("timing", &self.timing)
+            .field("ruler", &self.ruler)
             .field("enabled", &self.on_select.is_some())
+            .field("hover", &self.on_hover.is_some())
             .finish()
     }
 }
@@ -140,7 +170,14 @@ pub fn timeline<'a, Message>(
         width: Length::Fill,
         name: Cow::Borrowed("Timeline"),
         keymap: default_keymap(),
+        times: Vec::new(),
+        end: None,
+        compress: None,
+        timing: None,
+        ruler: false,
+        format: None,
         on_select: None,
+        on_hover: None,
     }
 }
 
@@ -181,6 +218,16 @@ impl<'a, Message> Timeline<'a, Message> {
         self
     }
 
+    /// Sets the message sent with the step under the pointer as it moves
+    /// over the timeline, and with `None` once it leaves, so the app can
+    /// preview a step without selecting it. Nothing is sent during a drag,
+    /// which reports its steps through `on_select`. It works on a timeline
+    /// without `on_select` too.
+    pub fn on_hover(mut self, on_hover: impl Fn(Option<usize>) -> Message + 'a) -> Self {
+        self.on_hover = Some(Box::new(on_hover));
+        self
+    }
+
     /// Replaces the [`default_keymap`] the timeline resolves keys with
     /// while it has keyboard focus or was the last thing pressed.
     pub fn keymap(mut self, keymap: Keymap<Action>) -> Self {
@@ -188,8 +235,66 @@ impl<'a, Message> Timeline<'a, Message> {
         self
     }
 
+    /// Places each step by the moment it began, such as its offset from
+    /// the start of a run, instead of evenly. Steps past the last time
+    /// given take that time. See [`Timing::new`] for how close and
+    /// backward times are handled.
+    pub fn times(mut self, times: impl IntoIterator<Item = Duration>) -> Self {
+        self.times = times.into_iter().collect();
+        self.retime();
+        self
+    }
+
+    /// When the last step finished, so the track runs on past it. Only
+    /// used with [`times`](Self::times).
+    pub fn end(mut self, end: Duration) -> Self {
+        self.end = Some(end);
+        self.retime();
+        self
+    }
+
+    /// Draws each gap between timed steps longer than `longer_than` as if
+    /// it lasted `longer_than`, with a break in the rail, so long idle
+    /// stretches do not squeeze the busy parts. Only used with
+    /// [`times`](Self::times).
+    pub fn compress_gaps(mut self, longer_than: Duration) -> Self {
+        self.compress = Some(longer_than);
+        self.retime();
+        self
+    }
+
+    /// Shows a ruler of labelled marks below the track and lanes: round
+    /// times for a timed timeline, step numbers for an even one.
+    pub fn ruler(mut self, ruler: bool) -> Self {
+        self.ruler = ruler;
+        self
+    }
+
+    /// Replaces the ruler's labels for times, which by default read like
+    /// `250 ms`, `1.5 s` or `2:05` depending on the length of the track.
+    pub fn ruler_format(mut self, format: impl Fn(Duration) -> String + 'a) -> Self {
+        self.format = Some(Box::new(format));
+        self
+    }
+
     pub fn current(&self) -> usize {
         self.current
+    }
+
+    /// Where the steps sit when they are placed by time.
+    pub fn timing(&self) -> Option<&Timing> {
+        self.timing.as_ref()
+    }
+
+    fn retime(&mut self) {
+        if self.times.is_empty() {
+            self.timing = None;
+            return;
+        }
+        let mut times = self.times.clone();
+        let last = times.last().copied().unwrap_or_default();
+        times.resize(self.steps.len().max(1), last);
+        self.timing = Some(Timing::new(&times, self.end, self.compress));
     }
 
     pub fn len(&self) -> usize {
@@ -211,6 +316,118 @@ impl<'a, Message> Timeline<'a, Message> {
             self.label_width
         }
     }
+
+    fn total_height(&self) -> f32 {
+        let ruler = if self.ruler { RULER_HEIGHT } else { 0.0 };
+        height(self.lanes.len()) + ruler
+    }
+
+    /// Where step `index` sits along the track, 0 to 1.
+    fn place_of(&self, index: usize) -> f32 {
+        match &self.timing {
+            Some(timing) => timing.positions().get(index).copied().unwrap_or(0.0),
+            None => position_of(index, 1.0, self.steps.len()),
+        }
+    }
+
+    fn x_of(&self, index: usize, track: Rectangle) -> f32 {
+        track.x + track.width * self.place_of(index)
+    }
+
+    /// The step nearest `x` on `track`.
+    fn index_under(&self, x: f32, track: Rectangle) -> usize {
+        let Some(timing) = &self.timing else {
+            return index_at(x - track.x, track.width, self.steps.len());
+        };
+        if track.width <= 0.0 {
+            return 0;
+        }
+        let nearest = timing.nearest((x - track.x) / track.width);
+        nearest.min(self.steps.len().saturating_sub(1))
+    }
+
+    /// The left and right edges of `span` along `track`, from its left.
+    fn extent(&self, span: Span, track: Rectangle) -> (f32, f32) {
+        match &self.timing {
+            Some(timing) => {
+                let (left, right) = timing.extent(span);
+                (left * track.width, right * track.width)
+            }
+            None => span_extent(span, track.width, self.steps.len()),
+        }
+    }
+
+    /// The compressed gaps along `track`, as left and right x.
+    fn breaks(&self, track: Rectangle) -> Vec<(f32, f32)> {
+        let Some(timing) = &self.timing else {
+            return Vec::new();
+        };
+        timing
+            .breaks()
+            .iter()
+            .map(|gap| {
+                (
+                    track.x + gap.start * track.width,
+                    track.x + gap.end * track.width,
+                )
+            })
+            .collect()
+    }
+
+    /// The ruler's marks along a track `width` wide: a place, 0 to 1, and
+    /// a label each.
+    fn marks(&self, width: f32) -> Vec<(f32, String)> {
+        let Some(timing) = &self.timing else {
+            return step_marks(self.steps.len(), width);
+        };
+        let Some(interval) = timing.interval(width) else {
+            return Vec::new();
+        };
+        timing
+            .marks(width)
+            .into_iter()
+            .map(|mark| {
+                let label = match &self.format {
+                    Some(format) => format(mark.time),
+                    None => time_label(mark.time, interval, timing.end()),
+                };
+                (mark.place, label)
+            })
+            .collect()
+    }
+}
+
+/// Ruler marks numbering `count` evenly placed steps from 1, skipping
+/// enough of them to keep the labels [`MARK_SPACING`] apart on a track
+/// `width` wide.
+fn step_marks(count: usize, width: f32) -> Vec<(f32, String)> {
+    if count == 0 {
+        return Vec::new();
+    }
+    let most = (width / MARK_SPACING).floor().max(1.0) as usize;
+    let stride = count.div_ceil(most).max(1);
+    (0..count)
+        .step_by(stride)
+        .map(|index| (position_of(index, 1.0, count), (index + 1).to_string()))
+        .collect()
+}
+
+/// The stretches from `left` to `right` that stay drawn around `gaps`, each
+/// gap given as its left and right x and widened by a small inset.
+fn pieces(left: f32, right: f32, gaps: &[(f32, f32)]) -> Vec<(f32, f32)> {
+    let mut pieces = Vec::with_capacity(gaps.len() + 1);
+    let mut start = left;
+    for (gap_left, gap_right) in gaps {
+        let end = (gap_left - BREAK_INSET).min(right);
+        if end > start {
+            pieces.push((start, end));
+        }
+        start = start.max(gap_right + BREAK_INSET);
+    }
+    if right > start {
+        pieces.push((start, right));
+    }
+    pieces
 }
 
 /// The step under `x`, for a track `width` wide holding `count` steps
@@ -388,6 +605,10 @@ pub struct Style {
     pub playhead_border_width: f32,
     /// The line from the playhead down through the lanes.
     pub cursor: Color,
+    /// The outline round the step under the pointer.
+    pub hover: Color,
+    /// The ruler's tick marks.
+    pub mark: Color,
     /// Multiplies the alpha of tone colours.
     pub tone_alpha: f32,
 }
@@ -410,6 +631,8 @@ pub fn style(tokens: &Tokens, status: Status) -> Style {
             Status::Active | Status::Disabled => 2.0,
         },
         cursor: fade(tokens.primary, 0.4),
+        hover: fade(tokens.primary, 0.5),
+        mark: fade(tokens.muted_foreground, 0.6),
         tone_alpha: 1.0,
     };
     if status != Status::Disabled {
@@ -421,6 +644,8 @@ pub fn style(tokens: &Tokens, status: Status) -> Style {
         label: fade(style.label, 0.5),
         playhead_border: fade(style.playhead_border, 0.5),
         cursor: fade(style.cursor, 0.5),
+        hover: fade(style.hover, 0.5),
+        mark: fade(style.mark, 0.5),
         tone_alpha: 0.5,
         ..style
     }
@@ -432,6 +657,8 @@ struct State {
     hovered: bool,
     finger: Option<touch::Finger>,
     last: Option<usize>,
+    /// The step under the pointer.
+    hover: Option<usize>,
     keys: focus::Scope,
 }
 
@@ -441,6 +668,11 @@ impl<Message> Timeline<'_, Message> {
         self.on_select.is_some() && !self.steps.is_empty()
     }
 
+    /// Whether it follows the step under the pointer.
+    fn is_hoverable(&self) -> bool {
+        (self.on_select.is_some() || self.on_hover.is_some()) && !self.steps.is_empty()
+    }
+
     /// Sends the step under `x` when it differs from the last one sent. A
     /// press starts from the current step, so a drag that comes back to it
     /// within one batch of events still sends it.
@@ -448,11 +680,29 @@ impl<Message> Timeline<'_, Message> {
         let Some(on_select) = &self.on_select else {
             return;
         };
-        let index = index_at(x - track.x, track.width, self.steps.len());
+        let index = self.index_under(x, track);
         if state.last != Some(index) {
             shell.publish(on_select(index));
         }
         state.last = Some(index);
+    }
+
+    /// Records the step under the pointer and reports it when it changes.
+    /// Returns whether it changed.
+    fn hover(
+        &self,
+        state: &mut State,
+        hover: Option<usize>,
+        shell: &mut Shell<'_, Message>,
+    ) -> bool {
+        if state.hover == hover {
+            return false;
+        }
+        state.hover = hover;
+        if let Some(on_hover) = &self.on_hover {
+            shell.publish(on_hover(hover));
+        }
+        true
     }
 
     fn status(&self, state: &State, layout: Layout<'_>, cursor: mouse::Cursor) -> Status {
@@ -481,6 +731,22 @@ fn focus_target(track: Rectangle) -> Rectangle {
     }
 }
 
+/// How tall a step's tick is. Toned steps stand taller, as tall as the
+/// playhead, so they stand out in a long run.
+fn tick_height(tone: Tone) -> f32 {
+    if tone == Tone::Neutral {
+        8.0
+    } else {
+        PLAYHEAD_RADIUS * 2.0
+    }
+}
+
+/// How tall the current step's tick is inside a playhead whose border is
+/// `border` wide, leaving a pixel clear of the border at either end.
+fn playhead_tick(border: f32) -> f32 {
+    ((PLAYHEAD_RADIUS - border) * 2.0 - 2.0).max(0.0)
+}
+
 fn fill(renderer: &mut Renderer, bounds: Rectangle, colour: Color, corner: f32) {
     <Renderer as renderer::Renderer>::fill_quad(
         renderer,
@@ -496,29 +762,61 @@ fn fill(renderer: &mut Renderer, bounds: Rectangle, colour: Color, corner: f32) 
     );
 }
 
-fn label(renderer: &mut Renderer, content: &str, bounds: Rectangle, colour: Color) {
+/// Small text aligned by `align_x` on `at`, centred vertically on it and
+/// clipped to `clip`.
+fn caption(
+    renderer: &mut Renderer,
+    content: &str,
+    at: Point,
+    align_x: text::Alignment,
+    colour: Color,
+    clip: Rectangle,
+) {
     <Renderer as core_text::Renderer>::fill_text(
         renderer,
         core_text::Text {
             content: content.to_owned(),
-            bounds: Size::new(f32::INFINITY, bounds.height),
+            bounds: Size::new(f32::INFINITY, LANE_HEIGHT),
             size: Pixels(text_size::XS),
             line_height: LineHeight::Absolute(Pixels(LANE_HEIGHT)),
             font: theme::font(),
-            align_x: text::Alignment::Left,
+            align_x,
             align_y: Vertical::Center,
             shaping: Shaping::Advanced,
             wrapping: Wrapping::None,
         },
+        at,
+        colour,
+        clip,
+    );
+}
+
+fn label(renderer: &mut Renderer, content: &str, bounds: Rectangle, colour: Color) {
+    caption(
+        renderer,
+        content,
         Point::new(bounds.x, bounds.center_y()),
+        text::Alignment::Left,
         colour,
         bounds,
     );
 }
 
+/// How a ruler label at `x` lines up: with the nearer edge of `bounds`
+/// when it is close to one, so it is never cut off, and centred otherwise.
+fn mark_alignment(x: f32, bounds: Rectangle) -> text::Alignment {
+    if x - bounds.x < EDGE_LABEL {
+        text::Alignment::Left
+    } else if bounds.x + bounds.width - x < EDGE_LABEL {
+        text::Alignment::Right
+    } else {
+        text::Alignment::Center
+    }
+}
+
 impl<Message> Widget<Message, Theme, Renderer> for Timeline<'_, Message> {
     fn size(&self) -> Size<Length> {
-        Size::new(self.width, Length::Fixed(height(self.lanes.len())))
+        Size::new(self.width, Length::Fixed(self.total_height()))
     }
 
     fn tag(&self) -> tree::Tag {
@@ -535,7 +833,7 @@ impl<Message> Widget<Message, Theme, Renderer> for Timeline<'_, Message> {
         _renderer: &Renderer,
         limits: &layout::Limits,
     ) -> layout::Node {
-        let height = height(self.lanes.len());
+        let height = self.total_height();
         layout::Node::new(limits.resolve(self.width, Length::Fixed(height), Size::new(0.0, height)))
     }
 
@@ -557,18 +855,40 @@ impl<Message> Widget<Message, Theme, Renderer> for Timeline<'_, Message> {
         let track = track_bounds(bounds, labels);
         let count = self.steps.len();
         let middle = track.center_y();
-
-        fill(
-            renderer,
-            Rectangle {
-                x: track.x - PLAYHEAD_RADIUS,
-                y: middle - RAIL_HEIGHT / 2.0,
-                width: track.width + PLAYHEAD_RADIUS * 2.0,
-                height: RAIL_HEIGHT,
-            },
-            style.rail,
-            radius::FULL,
+        let breaks = self.breaks(track);
+        let pieces = pieces(
+            track.x - PLAYHEAD_RADIUS,
+            track.x + track.width + PLAYHEAD_RADIUS,
+            &breaks,
         );
+        // Each break leaves a gap in the bars with a slash pair over it.
+        let bars = |renderer: &mut Renderer, y: f32, height: f32, colour: Color| {
+            for (left, right) in &pieces {
+                fill(
+                    renderer,
+                    Rectangle {
+                        x: *left,
+                        y: y - height / 2.0,
+                        width: right - left,
+                        height,
+                    },
+                    colour,
+                    radius::FULL,
+                );
+            }
+        };
+
+        bars(renderer, middle, RAIL_HEIGHT, style.rail);
+        for (left, right) in &breaks {
+            caption(
+                renderer,
+                "//",
+                Point::new((left + right) / 2.0, middle),
+                text::Alignment::Center,
+                style.label,
+                bounds,
+            );
+        }
         if state.keys.is_focused() && self.is_focusable() {
             focus::draw_ring(renderer, theme, focus_target(track), radius::FULL);
         }
@@ -590,48 +910,71 @@ impl<Message> Widget<Message, Theme, Renderer> for Timeline<'_, Message> {
                 style.label,
             );
             let bar_y = row.center_y() - BAR_HEIGHT / 2.0;
-            fill(
-                renderer,
-                Rectangle {
-                    x: track.x - PLAYHEAD_RADIUS,
-                    y: bar_y,
-                    width: track.width + PLAYHEAD_RADIUS * 2.0,
-                    height: BAR_HEIGHT,
-                },
-                style.lane,
-                radius::FULL,
-            );
+            bars(renderer, row.center_y(), BAR_HEIGHT, style.lane);
             for span in &lane.spans {
                 if span.start >= count {
                     continue;
                 }
-                let (left, right) = span_extent(*span, track.width, count);
+                let (left, right) = self.extent(*span, track);
+                let (left, right) = (
+                    track.x + left,
+                    track.x + (right - left).max(BAR_HEIGHT) + left,
+                );
+                for (left, right) in self::pieces(left, right, &breaks) {
+                    fill(
+                        renderer,
+                        Rectangle {
+                            x: left,
+                            y: bar_y,
+                            width: right - left,
+                            height: BAR_HEIGHT,
+                        },
+                        fade(span.tone.colour(&tokens), style.tone_alpha),
+                        radius::FULL,
+                    );
+                }
+            }
+        }
+
+        if self.ruler {
+            let top = bounds.y + height(self.lanes.len());
+            // Labels line up with the ends of the track, not the widget, so
+            // the first never runs under the lane labels.
+            let span = Rectangle {
+                x: track.x - PLAYHEAD_RADIUS,
+                width: track.width + PLAYHEAD_RADIUS * 2.0,
+                ..bounds
+            };
+            for (place, mark) in self.marks(track.width) {
+                let x = track.x + place * track.width;
                 fill(
                     renderer,
                     Rectangle {
-                        x: track.x + left,
-                        y: bar_y,
-                        width: (right - left).max(BAR_HEIGHT),
-                        height: BAR_HEIGHT,
+                        x: x - 0.5,
+                        y: top,
+                        width: 1.0,
+                        height: MARK_HEIGHT,
                     },
-                    fade(span.tone.colour(&tokens), style.tone_alpha),
-                    radius::FULL,
+                    style.mark,
+                    0.0,
+                );
+                caption(
+                    renderer,
+                    &mark,
+                    Point::new(x, top + (RULER_HEIGHT + MARK_HEIGHT) / 2.0),
+                    mark_alignment(x, span),
+                    style.label,
+                    bounds,
                 );
             }
         }
 
         for (index, tone) in self.steps.iter().enumerate() {
-            let x = track.x + position_of(index, track.width, count);
-            // No taller than the playhead, which covers the current tick.
-            let tall = if *tone == Tone::Neutral {
-                8.0
-            } else {
-                PLAYHEAD_RADIUS * 2.0
-            };
+            let tall = tick_height(*tone);
             fill(
                 renderer,
                 Rectangle {
-                    x: x - TICK_WIDTH / 2.0,
+                    x: self.x_of(index, track) - TICK_WIDTH / 2.0,
                     y: middle - tall / 2.0,
                     width: TICK_WIDTH,
                     height: tall,
@@ -644,7 +987,7 @@ impl<Message> Widget<Message, Theme, Renderer> for Timeline<'_, Message> {
         if count == 0 {
             return;
         }
-        let x = track.x + position_of(self.current, track.width, count);
+        let x = self.x_of(self.current, track);
         if !self.lanes.is_empty() {
             fill(
                 renderer,
@@ -652,10 +995,36 @@ impl<Message> Widget<Message, Theme, Renderer> for Timeline<'_, Message> {
                     x: x - 0.5,
                     y: middle,
                     width: 1.0,
-                    height: bounds.y + bounds.height - middle,
+                    height: bounds.y + height(self.lanes.len()) - middle,
                 },
                 style.cursor,
                 0.0,
+            );
+        }
+        if let Some(hover) = state.hover
+            && hover != self.current
+            && hover < count
+            && !state.dragging
+            && self.is_hoverable()
+        {
+            let x = self.x_of(hover, track);
+            <Renderer as renderer::Renderer>::fill_quad(
+                renderer,
+                renderer::Quad {
+                    bounds: Rectangle {
+                        x: x - PLAYHEAD_RADIUS,
+                        y: middle - PLAYHEAD_RADIUS,
+                        width: PLAYHEAD_RADIUS * 2.0,
+                        height: PLAYHEAD_RADIUS * 2.0,
+                    },
+                    border: Border {
+                        color: style.hover,
+                        width: 1.5,
+                        radius: PLAYHEAD_RADIUS.into(),
+                    },
+                    ..renderer::Quad::default()
+                },
+                Color::TRANSPARENT,
             );
         }
         <Renderer as renderer::Renderer>::fill_quad(
@@ -676,6 +1045,22 @@ impl<Message> Widget<Message, Theme, Renderer> for Timeline<'_, Message> {
             },
             style.playhead,
         );
+        // The current step's tick shows through the playhead, so its tone
+        // is never hidden.
+        if let Some(tone) = self.steps.get(self.current) {
+            let tall = playhead_tick(style.playhead_border_width);
+            fill(
+                renderer,
+                Rectangle {
+                    x: x - TICK_WIDTH / 2.0,
+                    y: middle - tall / 2.0,
+                    width: TICK_WIDTH,
+                    height: tall,
+                },
+                fade(tone.colour(&tokens), style.tone_alpha),
+                0.0,
+            );
+        }
     }
 
     fn update(
@@ -690,12 +1075,6 @@ impl<Message> Widget<Message, Theme, Renderer> for Timeline<'_, Message> {
         _viewport: &Rectangle,
     ) {
         let state = tree.state.downcast_mut::<State>();
-        if !self.is_focusable() {
-            if state.keys.release() {
-                shell.request_redraw();
-            }
-            return;
-        }
         let bounds = layout.bounds();
         let track = track_bounds(bounds, self.labels());
         // Presses on the lane labels pick nothing.
@@ -704,6 +1083,31 @@ impl<Message> Widget<Message, Theme, Renderer> for Timeline<'_, Message> {
             width: track.width + PLAYHEAD_RADIUS * 2.0,
             ..bounds
         };
+        // A drag reports its steps through `on_select`, so hovering waits
+        // for the next move after it ends.
+        let hover = if !self.is_hoverable() {
+            Some(None)
+        } else if state.dragging {
+            None
+        } else {
+            match event {
+                Event::Mouse(mouse::Event::CursorMoved { position }) => {
+                    // An overlay over the timeline hides the pointer from it.
+                    let covered = matches!(cursor, mouse::Cursor::Levitating(_));
+                    let over = !covered && pressable.contains(*position);
+                    Some(over.then(|| self.index_under(position.x, track)))
+                }
+                Event::Mouse(mouse::Event::CursorLeft) => Some(None),
+                _ => None,
+            }
+        };
+        let hovered = hover.is_some_and(|hover| self.hover(state, hover, shell));
+        if !self.is_focusable() {
+            if state.keys.release() || hovered {
+                shell.request_redraw();
+            }
+            return;
+        }
         let before = (state.dragging, state.hovered);
         state.hovered = cursor.is_over(bounds);
         let keyed = state.keys.update(event, cursor, pressable);
@@ -767,7 +1171,7 @@ impl<Message> Widget<Message, Theme, Renderer> for Timeline<'_, Message> {
             }
             _ => {}
         }
-        if keyed || (state.dragging, state.hovered) != before {
+        if keyed || hovered || (state.dragging, state.hovered) != before {
             shell.request_redraw();
         }
     }
@@ -806,12 +1210,22 @@ impl<Message> Widget<Message, Theme, Renderer> for Timeline<'_, Message> {
 
             let enabled = self.on_select.is_some();
             let last = self.steps.len().saturating_sub(1) as f64;
+            // A timed timeline also reports when the current step began.
+            let time = self.timing.as_ref().and_then(|_| {
+                let until = (self.current + 1).min(self.times.len());
+                let time = self.times.get(..until)?.iter().max()?;
+                Some(time.as_millis().to_string())
+            });
             report(operation, target, || {
                 let annotation = Annotation::new()
                     .role(role::Slider)
                     .name(self.name.to_string())
                     .range(self.current as f64, 0.0..=last)
                     .component("iced_cube::timeline");
+                let annotation = match time.clone() {
+                    Some(time) => annotation.prop("time_ms", time),
+                    None => annotation,
+                };
                 if enabled {
                     annotation
                 } else {
@@ -1007,7 +1421,116 @@ mod tests {
             assert!(disabled.rail.a < active.rail.a);
             assert!(disabled.playhead_border.a < active.playhead_border.a);
             assert_eq!(disabled.tone_alpha, 0.5);
+            assert!(disabled.hover.a < active.hover.a);
             assert_eq!(Status::ALL.len(), 4);
         }
+    }
+
+    #[test]
+    fn the_current_tick_fits_inside_the_playhead_in_every_status() {
+        let tokens = Tokens::of(&light());
+        for status in Status::ALL {
+            let border = style(&tokens, status).playhead_border_width;
+            let tall = playhead_tick(border);
+            assert!(tall >= 4.0, "{status:?} leaves the tick visible");
+            assert!(tall < (PLAYHEAD_RADIUS - border) * 2.0, "{status:?}");
+        }
+        assert!(tick_height(Tone::Warning) > tick_height(Tone::Neutral));
+    }
+
+    #[test]
+    fn times_place_the_steps_and_fill_in_missing_ones() {
+        let t: Timeline<'_, ()> = timeline([Tone::Neutral; 4], 0).times([
+            Duration::from_secs(0),
+            Duration::from_secs(1),
+            Duration::from_secs(4),
+        ]);
+        let Some(timing) = t.timing() else {
+            panic!("timed");
+        };
+        assert_eq!(timing.positions().len(), 4);
+        assert!(timing.positions()[3] > timing.positions()[2]);
+        let track = Rectangle {
+            x: 0.0,
+            y: 0.0,
+            width: 400.0,
+            height: TRACK_HEIGHT,
+        };
+        assert_eq!(t.index_under(0.0, track), 0);
+        assert_eq!(t.index_under(400.0, track), 3);
+
+        let even: Timeline<'_, ()> = timeline([Tone::Neutral; 4], 0);
+        assert!(even.timing().is_none());
+        assert_eq!(even.place_of(1), 1.0 / 3.0);
+    }
+
+    #[test]
+    fn end_and_compression_apply_in_any_order() {
+        let times = [Duration::from_secs(0), Duration::from_secs(100)];
+        let a: Timeline<'_, ()> = timeline([Tone::Neutral; 2], 0)
+            .compress_gaps(Duration::from_secs(1))
+            .end(Duration::from_secs(101))
+            .times(times);
+        let b: Timeline<'_, ()> = timeline([Tone::Neutral; 2], 0)
+            .times(times)
+            .end(Duration::from_secs(101))
+            .compress_gaps(Duration::from_secs(1));
+        assert_eq!(a.timing(), b.timing());
+        assert_eq!(a.timing().map(|t| t.breaks().len()), Some(1));
+    }
+
+    #[test]
+    fn the_ruler_adds_a_row_below_the_lanes() {
+        let t: Timeline<'_, ()> = timeline([Tone::Neutral; 3], 0);
+        assert_eq!(t.total_height(), TRACK_HEIGHT);
+        let t = t.ruler(true).lane(lane("A", []));
+        assert_eq!(t.total_height(), TRACK_HEIGHT + LANE_HEIGHT + RULER_HEIGHT);
+    }
+
+    #[test]
+    fn even_rulers_number_the_steps_and_thin_out_when_narrow() {
+        let marks = step_marks(5, 640.0);
+        let labels: Vec<&str> = marks.iter().map(|(_, label)| label.as_str()).collect();
+        assert_eq!(labels, ["1", "2", "3", "4", "5"]);
+        assert_eq!(marks[4].0, 1.0);
+        let narrow = step_marks(100, 320.0);
+        assert_eq!(narrow.len(), 5);
+        assert_eq!(narrow[1].1, "21");
+        assert!(step_marks(0, 320.0).is_empty());
+    }
+
+    #[test]
+    fn timed_rulers_use_the_format() {
+        let t: Timeline<'_, ()> = timeline([Tone::Neutral; 2], 0)
+            .times([Duration::from_secs(0), Duration::from_secs(2)])
+            .ruler(true);
+        let labels: Vec<String> = t.marks(128.0).into_iter().map(|(_, l)| l).collect();
+        assert_eq!(labels, ["0 s", "1 s", "2 s"]);
+        let t = t.ruler_format(|time| format!("t+{}", time.as_secs()));
+        let labels: Vec<String> = t.marks(128.0).into_iter().map(|(_, l)| l).collect();
+        assert_eq!(labels, ["t+0", "t+1", "t+2"]);
+    }
+
+    #[test]
+    fn breaks_cut_gaps_in_the_bars() {
+        assert_eq!(pieces(0.0, 100.0, &[]), [(0.0, 100.0)]);
+        assert_eq!(
+            pieces(0.0, 100.0, &[(40.0, 60.0)]),
+            [(0.0, 40.0 - BREAK_INSET), (60.0 + BREAK_INSET, 100.0)]
+        );
+        assert_eq!(pieces(0.0, 100.0, &[(0.0, 100.0)]), []);
+    }
+
+    #[test]
+    fn labels_near_an_edge_line_up_with_it() {
+        let bounds = Rectangle {
+            x: 0.0,
+            y: 0.0,
+            width: 300.0,
+            height: 40.0,
+        };
+        assert_eq!(mark_alignment(6.0, bounds), text::Alignment::Left);
+        assert_eq!(mark_alignment(150.0, bounds), text::Alignment::Center);
+        assert_eq!(mark_alignment(294.0, bounds), text::Alignment::Right);
     }
 }
