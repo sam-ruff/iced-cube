@@ -14,6 +14,15 @@
 //! [`Timeline::times`] to place them by when they happened, add a labelled
 //! [`ruler`](Timeline::ruler), and shorten long idle stretches with
 //! [`Timeline::compress_gaps`].
+//!
+//! Under the `icedwright` feature it reports itself as a slider named by
+//! its [`label`](Timeline::label). The value is always the current step's
+//! index, from 0 to one less than the number of steps, however the steps
+//! are placed. The slider runs from the first tick to the last, so a value
+//! mapped evenly along it lands on that step's tick when the steps sit
+//! evenly. Steps placed by time are not spread evenly, so pick one of those
+//! by pressing its tick, at its place in [`Timing::positions`], or with
+//! the keymap.
 
 mod timing;
 
@@ -705,6 +714,25 @@ impl<Message> Timeline<'_, Message> {
         true
     }
 
+    /// The bounds it reports as a slider and for focus: from the first
+    /// tick to the last, as tall as the playhead, so a value maps evenly
+    /// onto the ticks of evenly placed steps. When every tick sits in one
+    /// place, the playhead's room on the track.
+    fn reported(&self, track: Rectangle) -> Rectangle {
+        let room = focus_target(track);
+        let last = self.steps.len().saturating_sub(1);
+        let left = self.x_of(0, track);
+        let width = self.x_of(last, track) - left;
+        if width <= 0.0 {
+            return room;
+        }
+        Rectangle {
+            x: left,
+            width,
+            ..room
+        }
+    }
+
     fn status(&self, state: &State, layout: Layout<'_>, cursor: mouse::Cursor) -> Status {
         if self.on_select.is_none() {
             return Status::Disabled;
@@ -1203,7 +1231,7 @@ impl<Message> Widget<Message, Theme, Renderer> for Timeline<'_, Message> {
         _renderer: &Renderer,
         operation: &mut dyn iced::advanced::widget::Operation,
     ) {
-        let target = focus_target(track_bounds(layout.bounds(), self.labels()));
+        let target = self.reported(track_bounds(layout.bounds(), self.labels()));
         #[cfg(feature = "icedwright")]
         {
             use icedwright_probe::{Annotation, report, role};
@@ -1221,15 +1249,11 @@ impl<Message> Widget<Message, Theme, Renderer> for Timeline<'_, Message> {
                     .role(role::Slider)
                     .name(self.name.to_string())
                     .range(self.current as f64, 0.0..=last)
+                    .disabled(!enabled)
                     .component("iced_cube::timeline");
-                let annotation = match time.clone() {
+                match time.clone() {
                     Some(time) => annotation.prop("time_ms", time),
                     None => annotation,
-                };
-                if enabled {
-                    annotation
-                } else {
-                    annotation.disabled(true)
                 }
             });
         }

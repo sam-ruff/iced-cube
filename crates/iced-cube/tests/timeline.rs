@@ -535,7 +535,7 @@ fn a_timed_timeline_reports_when_the_current_step_began() {
         .into();
     assert_eq!(
         semantic::yaml(element),
-        "- slider \"Timeline\" [focused=false] [focusable] [value=4] [min=0] [max=4] \
+        "- slider \"Timeline\" [disabled=false] [focused=false] [focusable] [value=4] [min=0] [max=4] \
          [prop:time_ms=\"60000\"]\n"
     );
 }
@@ -549,11 +549,83 @@ fn the_timeline_reports_itself_as_a_slider_over_its_steps() {
         .into();
     assert_eq!(
         semantic::yaml(element),
-        "- slider \"Steps\" [focused=false] [focusable] [value=2] [min=0] [max=4]\n"
+        "- slider \"Steps\" [disabled=false] [focused=false] [focusable] [value=2] [min=0] [max=4]\n"
     );
     let disabled: Element<'_, Message> = timeline::timeline(STEPS, 0).into();
     assert_eq!(
         semantic::yaml(disabled),
         "- slider \"Timeline\" [disabled] [value=0] [min=0] [max=4]\n"
     );
+}
+
+/// Moves the timeline from `current` to `value` as icedwright's
+/// `set_value` does: a drag from the value's place to the new one, both
+/// mapped evenly along the slider's reported bounds. Returns the last step
+/// it sent.
+#[cfg(feature = "icedwright")]
+fn set_value(steps: &[Tone], current: usize, value: usize) -> Option<usize> {
+    let view = || -> Element<'_, Message> {
+        timeline::timeline(steps.iter().copied(), current)
+            .on_select(Message::Step)
+            .into()
+    };
+    let mut recorder = semantic::Recorder::default();
+    let tree = recorder.tree(view());
+    let Some(slider) = tree
+        .iter()
+        .find(|node| node.role == icedwright_types::Role::Slider)
+    else {
+        panic!("no slider");
+    };
+    let bounds = slider.bounds;
+    let last = steps.len().saturating_sub(1).max(1) as f32;
+    let at = |index: usize| {
+        Point::new(
+            bounds.x + bounds.width * index as f32 / last,
+            bounds.y + bounds.height / 2.0,
+        )
+    };
+    let from = Point::new(
+        at(current)
+            .x
+            .clamp(bounds.x + 0.5, bounds.x + bounds.width - 0.5),
+        at(current).y,
+    );
+    let to = at(value);
+    let mut sent = recorder.events(
+        view(),
+        mouse::Cursor::Available(from),
+        &[moved(from.x, from.y), pressed()],
+    );
+    sent.extend(recorder.events(
+        view(),
+        mouse::Cursor::Available(to),
+        &[moved(to.x, to.y), released()],
+    ));
+    sent.into_iter().map(|Message::Step(step)| step).next_back()
+}
+
+#[cfg(feature = "icedwright")]
+#[test]
+fn an_even_value_lands_on_its_step_from_any_other() {
+    for current in 0..STEPS.len() {
+        for value in 0..STEPS.len() {
+            let expected = (value != current).then_some(value);
+            assert_eq!(
+                set_value(&STEPS, current, value),
+                expected,
+                "from {current} to {value}"
+            );
+        }
+    }
+}
+
+#[cfg(feature = "icedwright")]
+#[test]
+fn an_even_value_lands_on_its_step_when_ticks_are_closer_than_the_playhead() {
+    // Under two pixels apart, well inside the playhead's radius.
+    let steps = [Tone::Neutral; 200];
+    for value in [1, 2, 99, 100, 198, 199] {
+        assert_eq!(set_value(&steps, 0, value), Some(value), "to {value}");
+    }
 }
