@@ -107,7 +107,7 @@ fn tabs_without_a_handler_are_disabled() {
 mod support;
 
 use iced::Point;
-use iced::keyboard::{Key, key::Named};
+use iced::keyboard::{Key, Modifiers, key::Named};
 use iced_cube::Chord;
 use iced_cube::navigation::tabs::Action;
 
@@ -211,6 +211,59 @@ fn a_changed_keymap_is_used() {
     assert_eq!(ui.state.selected(), Some(Page::Account));
     ui.tap(support::letter('l'));
     assert_eq!(ui.state.selected(), Some(Page::Password));
+}
+
+/// Presses `key` as an app wired for app-wide Ctrl+Tab sees it: a press no
+/// widget captured is what `keys::subscription()` delivers, and goes to
+/// `State::key_event` with `app_keymap()`.
+fn app_press(ui: &mut support::Harness<State<Page>, Keyed>, modifiers: Modifiers, key: Key) {
+    let captured = ui.press(modifiers, key.clone());
+    if captured {
+        return;
+    }
+    let key = iced_cube::keys::Event { key, modifiers };
+    if let Some(event) = ui.state.key_event(&tabs::app_keymap(), &key) {
+        let _ = ui.state.update(event);
+    }
+}
+
+#[test]
+fn app_wide_ctrl_tab_switches_once_wherever_focus_is() {
+    let mut ui = support::Harness::new(state(), keyed_view, keyed_update);
+
+    app_press(&mut ui, Modifiers::CTRL, named(Named::Tab));
+    assert_eq!(ui.state.selected(), Some(Page::Password), "nothing focused");
+
+    // The tab list resolves Ctrl+Tab itself and captures it, so the app's
+    // keymap never sees it and the switch happens once.
+    ui.click(FIRST_TAB);
+    assert_eq!(ui.state.selected(), Some(Page::Account));
+    app_press(&mut ui, Modifiers::CTRL, named(Named::Tab));
+    assert_eq!(
+        ui.state.selected(),
+        Some(Page::Password),
+        "tab list pressed"
+    );
+
+    ui.focus_next();
+    ui.focus_next();
+    app_press(
+        &mut ui,
+        Modifiers::CTRL | Modifiers::SHIFT,
+        named(Named::Tab),
+    );
+    assert_eq!(
+        ui.state.selected(),
+        Some(Page::Account),
+        "text input focused"
+    );
+
+    app_press(&mut ui, Modifiers::empty(), named(Named::ArrowRight));
+    assert_eq!(
+        ui.state.selected(),
+        Some(Page::Account),
+        "arrows stay with the focused control"
+    );
 }
 
 #[test]

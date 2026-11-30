@@ -8,8 +8,9 @@
 //! pressed. For shortcuts that work from anywhere, the app subscribes with
 //! [`subscription`], stores each [`Event`] it receives, and resolves it
 //! through a component's [`Keymap`] into that component's own action. Here
-//! the app switches tabs with `Ctrl+Tab` from anywhere, while the tab list
-//! keeps its arrow keys for when it has focus.
+//! the app switches tabs with `Ctrl+Tab` from anywhere, plus `Ctrl+PageDown`
+//! and `Ctrl+PageUp`, while the tab list keeps its arrow keys for when it
+//! has focus.
 //!
 //! ```no_run
 //! # #[cfg(feature = "tabs")]
@@ -17,7 +18,7 @@
 //! use iced::Subscription;
 //! use iced::keyboard::key::Named;
 //! use iced_cube::keys::{self, Chord, Keymap};
-//! use iced_cube::navigation::tabs::{self, Action};
+//! use iced_cube::navigation::tabs::{self, Action, app_keymap};
 //!
 //! #[derive(Debug, Clone)]
 //! enum Message {
@@ -32,18 +33,15 @@
 //!
 //! impl App {
 //!     fn new() -> Self {
-//!         let keymap = Keymap::new()
-//!             .bind(Chord::named(Named::Tab).ctrl(), Action::Next)
-//!             .bind(Chord::named(Named::Tab).ctrl().shift(), Action::Previous);
+//!         let keymap = app_keymap()
+//!             .bind(Chord::named(Named::PageDown).ctrl(), Action::Next)
+//!             .bind(Chord::named(Named::PageUp).ctrl(), Action::Previous);
 //!         Self { tabs: tabs::State::new([tabs::tab(1, "One"), tabs::tab(2, "Two")]), keymap }
 //!     }
 //!
 //!     fn update(&mut self, message: Message) {
 //!         let event = match message {
-//!             Message::Key(key) => self
-//!                 .keymap
-//!                 .resolve_event(&key)
-//!                 .and_then(|action| action.event(&self.tabs)),
+//!             Message::Key(key) => self.tabs.key_event(&self.keymap, &key),
 //!             Message::Tabs(event) => Some(event),
 //!         };
 //!         if let Some(event) = event {

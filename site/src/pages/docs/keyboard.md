@@ -45,7 +45,7 @@ use iced::keyboard::key::Named;
 use iced::widget::{column, text};
 use iced::{Element, Subscription};
 use iced_cube::keys::{self, Chord, Keymap};
-use iced_cube::navigation::tabs::{self, Action, State, tab, tabs};
+use iced_cube::navigation::tabs::{self, Action, State, app_keymap, tab, tabs};
 
 #[derive(Debug, Clone)]
 enum Message {
@@ -67,9 +67,8 @@ struct App {
 
 impl Default for App {
     fn default() -> Self {
-        let keymap = Keymap::new()
-            .bind(Chord::named(Named::Tab).ctrl(), Action::Next)
-            .bind(Chord::named(Named::Tab).ctrl().shift(), Action::Previous)
+        // Ctrl+Tab and Ctrl+Shift+Tab, plus two more chords.
+        let keymap = app_keymap()
             .bind(Chord::named(Named::PageDown).ctrl(), Action::Next)
             .bind(Chord::named(Named::PageUp).ctrl(), Action::Previous);
 
@@ -87,10 +86,7 @@ impl Default for App {
 impl App {
     fn update(&mut self, message: Message) {
         let event = match message {
-            Message::Key(key) => self
-                .keymap
-                .resolve_event(&key)
-                .and_then(|action| action.event(&self.tabs)),
+            Message::Key(key) => self.tabs.key_event(&self.keymap, &key),
             Message::Tabs(event) => Some(event),
         };
         if let Some(event) = event {

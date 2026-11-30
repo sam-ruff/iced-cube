@@ -8,7 +8,7 @@ imports: |
   use iced_cube::navigation::tabs::{self, Variant, tab, tabs};
 related: [accordion]
 hero: tabs/underline
-stories: [tabs/underline, tabs/pills, tabs/keyboard]
+stories: [tabs/underline, tabs/pills, tabs/keyboard, tabs/app-wide]
 api:
   - name: "State::new(tabs)"
     description: "Holds the tabs and selects the first enabled one."
@@ -36,6 +36,10 @@ api:
     description: "The default shortcuts as a Keymap<Action>. Bind, unbind or clear chords to change them."
   - name: ".keymap(keymap)"
     description: "Replaces the default keymap the tab list resolves keys with while it has focus or was last pressed."
+  - name: "tabs::app_keymap()"
+    description: "Only Ctrl+Tab and Ctrl+Shift+Tab, the chords that switch tabs from anywhere in the app."
+  - name: "state.key_event(&keymap, &key)"
+    description: "Turns a keys::Event from keys::subscription() into the Event to pass to state.update, or None when the keymap does not bind it."
   - name: "action.event(&state)"
     description: "Turns a resolved Action (Next, Previous, First or Last) into the Event to pass to state.update, for an app that routes some keys itself."
 ---
@@ -44,7 +48,7 @@ The app owns a `tabs::State` and routes events into it, then renders the view fo
 
 `Next` and `Previous` wrap round at the ends and skip disabled tabs. Shortcuts act only while the tab list has keyboard focus (Tab reaches it and draws a ring) or was the last thing pressed, so they never fight with text inputs or other arrow-driven controls. A press anywhere else, or Tab to another control, hands the keys back.
 
-To switch tabs with `Ctrl+Tab` from anywhere, the app can also subscribe with `keys::subscription()`, resolve each key press through a keymap holding only those chords, and pass `action.event(&state)` to `state.update`. Keys the focused tab list uses never reach the subscription, so nothing switches twice.
+To keep `Ctrl+Tab` and `Ctrl+Shift+Tab` working from anywhere, subscribe with `keys::subscription()` and pass each key press to `state.key_event(&tabs::app_keymap(), &key)`, then any event it returns to `state.update`, as the "Switching from anywhere" example does. Keys the focused tab list uses never reach the subscription, so nothing switches twice. Bind more chords on `app_keymap()` to add your own.
 
 [Document tabs](../document-tabs/) also bind `Ctrl+Tab` and `Ctrl+Shift+Tab`. When both are on screen, unbind the chords from one of the keymaps, usually this one, with `tabs::default_keymap().unbind(&Chord::named(Named::Tab).ctrl()).unbind(&Chord::named(Named::Tab).ctrl().shift())`. See [Keyboard shortcuts](../../keyboard/) for other shared keys.
 

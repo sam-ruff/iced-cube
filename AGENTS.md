@@ -64,7 +64,7 @@ iced has no general focus model, so there is one rule: a key press goes to the i
 - A focused text field keeps the keys it uses. Combobox and command resolve their keymap while their field has focus.
 - Tabs, slider, timeline and image compare resolve their `.keymap(...)` while they have keyboard focus or were the last thing pressed, through `focus::Scope` (and `focus::keyed` for a component built from other widgets). A press elsewhere or focus moving away hands the keys back. Use the same for any new component whose keys would clash when several share a screen.
 - An open dialog captures every key its content leaves, except chords passed through with `.pass_through(...)`.
-- Whatever is left reaches `keys::subscription()`, and the app resolves it through a component's `Keymap` (toast, opening a closed menu, `Ctrl+Tab` for tabs from anywhere).
+- Whatever is left reaches `keys::subscription()`, and the app resolves it through a component's `Keymap` (toast, opening a closed menu, `Ctrl+Tab` for tabs from anywhere through `tabs::State::key_event` and `tabs::app_keymap()`).
 - Overlays are built on `overlay::anchored`: content first, one `on_dismiss` sent once, outside clicks captured unless the panel passes them through (Popover does, and a select built with `.pass_through(true)`), Escape read from the component's keymap. Menus and lists draw rows with `overlay::menu` and float on the `Tokens::popover` surface.
 - Every stateful overlay takes `.keymap(...)`. Use the shared words: Highlight, Activate and Close for events and actions, and `on_dismiss` for overlays the app opens with a flag.
 
