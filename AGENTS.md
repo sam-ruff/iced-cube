@@ -21,6 +21,8 @@ scripts/install-hooks.sh                       # once per clone
 cargo fmt --all
 cargo clippy --workspace --all-targets --all-features -- -D warnings
 cargo test --workspace                         # unit, system and snapshot tests
+cargo test -p iced-cube --features icedwright-remote,icedwright-locators   # icedwright annotations
+cargo test -p gallery --features icedwright --test semantics               # every story's controls report state, name and focus
 scripts/check-features.sh                      # iced-cube with each component feature on its own
 RUSTDOCFLAGS="-D warnings" cargo doc -p iced-cube --no-deps   # CI fails on any rustdoc warning
 cargo package --locked -p iced-cube            # what crates.io will receive

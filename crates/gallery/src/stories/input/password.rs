@@ -36,6 +36,11 @@ impl Example {
                 .secure(!self.visible)
                 .on_input(Message::PasswordChanged),
             icon_button(toggle)
+                .label(if self.visible {
+                    "Hide password"
+                } else {
+                    "Show password"
+                })
                 .variant(Variant::Outline)
                 .on_press(Message::ToggleVisibility),
         ]

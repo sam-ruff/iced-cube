@@ -19,6 +19,10 @@ path = "src/bin/keymaps.rs"
 name = "iced-cube-demo"
 path = "src/bin/demo.rs"
 
+[features]
+# Stories report themselves to icedwright, for tests/semantics.rs.
+icedwright = ["iced-cube/icedwright"]
+
 [dependencies]
 futures-timer = "3.0.4"
 iced = { version = "0.14.0", default-features = false, features = ["svg", "advanced", "wgpu", "crisp", "web-colors"] }
@@ -43,4 +47,7 @@ workspace = true
 
 [dev-dependencies]
 iced_test = "0.14.0"
+icedwright-protocol = "0.1"
+icedwright-semantics = { version = "=0.0.3", features = ["collect"] }
+icedwright-types = "0.1"
 png = "0.18.1"
