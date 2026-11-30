@@ -1,3 +1,9 @@
+## [0.0.20](https://github.com/sam-ruff/iced-cube/compare/v0.0.19...v0.0.20) (2026-11-30)
+
+### Features
+
+* **keys:** hear keys an icedwright remote session sends, behind icedwright-remote ([#20](https://github.com/sam-ruff/iced-cube/issues/20)) ([46aee59](https://github.com/sam-ruff/iced-cube/commit/46aee59f65478f5a2ad38e5b08aff8567a21cadb))
+
 ## [0.0.19](https://github.com/sam-ruff/iced-cube/compare/v0.0.18...v0.0.19) (2026-11-30)
 
 ### Features
