@@ -1,3 +1,9 @@
+## [0.0.26](https://github.com/sam-ruff/iced-cube/compare/v0.0.25...v0.0.26) (2026-12-01)
+
+### Features
+
+* move focus between accordion headers with the arrow keys, Home and End, and select the ends of a toggle group with Home and End ([#25](https://github.com/sam-ruff/iced-cube/issues/25)) ([6eaaf08](https://github.com/sam-ruff/iced-cube/commit/6eaaf0862c68da0e0b481a2457e0f89eafdad07c))
+
 ## [0.0.25](https://github.com/sam-ruff/iced-cube/compare/v0.0.24...v0.0.25) (2026-12-01)
 
 ### Features
