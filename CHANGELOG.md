@@ -1,3 +1,9 @@
+## [0.0.25](https://github.com/sam-ruff/iced-cube/compare/v0.0.24...v0.0.25) (2026-12-01)
+
+### Features
+
+* **timeline:** report a step of one beside the slider's range ([#24](https://github.com/sam-ruff/iced-cube/issues/24)) ([5e299f0](https://github.com/sam-ruff/iced-cube/commit/5e299f0bf0a99875135c1320100d57e379fcce91))
+
 ## [0.0.24](https://github.com/sam-ruff/iced-cube/compare/v0.0.23...v0.0.24) (2026-12-01)
 
 ### Bug Fixes
