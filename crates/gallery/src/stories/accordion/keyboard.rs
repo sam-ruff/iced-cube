@@ -65,7 +65,7 @@ impl Example {
                         answer("Install the new version over the old one."),
                     )
                     .on_event(Message::Accordion),
-                text("Press a heading, then Up and Down move between sections. Ctrl+Shift+Down and Ctrl+Shift+Up open and close them all from anywhere.")
+                text("Press a heading, then Up, Down, Home and End move between headings and Enter opens one. Ctrl+Shift+Down and Ctrl+Shift+Up open and close them all from anywhere.")
                     .size(14),
             ]
             .spacing(12),

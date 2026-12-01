@@ -73,6 +73,12 @@ pub(crate) use keyed::Scope;
 ))]
 pub(crate) use keyed::keyed;
 
+#[cfg(feature = "accordion")]
+mod roving;
+
+#[cfg(feature = "accordion")]
+pub(crate) use roving::{Step, roving};
+
 use iced::advanced::widget::Operation;
 use iced::advanced::widget::operation::Focusable;
 use iced::advanced::{Renderer as _, renderer};

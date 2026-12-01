@@ -55,7 +55,7 @@ impl Example {
                 .variant(Variant::Outline)
                 .keymap(self.keymap.clone())
                 .on_event(Message::Range),
-            text("Press the group, then the left and right arrow keys, or H and L, move the selection.")
+            text("Press the group, then the left and right arrow keys, H and L, or Home and End move the selection.")
                 .size(14),
         ]
         .spacing(12)

@@ -283,6 +283,41 @@ fn tab_focus_gives_the_group_its_keys_and_tab_away_takes_them() {
 }
 
 #[test]
+fn home_and_end_select_the_first_and_last_enabled_items() {
+    let items = [
+        item(Format::Bold, "Bold"),
+        item(Format::Italic, "Italic"),
+        item(Format::Underline, "Underline"),
+    ];
+    let mut ui = support::Harness::new(
+        State::single(items).with_selected([Format::Italic]),
+        keyed_view,
+        keyed_update,
+    );
+    assert!(!ui.tap(named(Named::End)), "no keys yet");
+    ui.focus_next();
+    assert!(ui.tap(named(Named::End)));
+    assert_eq!(ui.state.selected_one(), Some(Format::Underline));
+    assert!(ui.tap(named(Named::Home)));
+    assert_eq!(ui.state.selected_one(), Some(Format::Bold));
+
+    // The disabled last item is skipped.
+    let mut ui = support::Harness::new(single(), keyed_view, keyed_update);
+    ui.click(FIRST_ITEM);
+    ui.tap(named(Named::End));
+    assert_eq!(ui.state.selected_one(), Some(Format::Italic));
+}
+
+#[test]
+fn a_multiple_choice_group_takes_no_home_or_end() {
+    let mut ui = support::Harness::new(State::multiple(items()), keyed_view, keyed_update);
+    ui.focus_next();
+    assert!(!ui.tap(named(Named::End)));
+    assert!(!ui.tap(named(Named::Home)));
+    assert!(ui.state.selected().is_empty());
+}
+
+#[test]
 fn tab_away_after_a_press_takes_the_keys_too() {
     let mut ui = support::Harness::new(single(), keyed_view, keyed_update);
     ui.click(FIRST_ITEM);
