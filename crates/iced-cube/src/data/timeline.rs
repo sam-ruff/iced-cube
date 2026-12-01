@@ -18,11 +18,11 @@
 //! Under the `icedwright` feature it reports itself as a slider named by
 //! its [`label`](Timeline::label). The value is always the current step's
 //! index, from 0 to one less than the number of steps, however the steps
-//! are placed. The slider runs from the first tick to the last, so a value
-//! mapped evenly along it lands on that step's tick when the steps sit
-//! evenly. Steps placed by time are not spread evenly, so pick one of those
-//! by pressing its tick, at its place in [`Timing::positions`], or with
-//! the keymap.
+//! are placed, with a step of 1. The slider runs from the first tick to the
+//! last. icedwright 0.0.7 and later reach a value with the arrow keys, one
+//! step per press, so it lands on the right step even when steps are placed
+//! by time; a test can also press a tick at its place in
+//! [`Timing::positions`].
 
 mod timing;
 
@@ -1249,6 +1249,7 @@ impl<Message> Widget<Message, Theme, Renderer> for Timeline<'_, Message> {
                     .role(role::Slider)
                     .name(self.name.to_string())
                     .range(self.current as f64, 0.0..=last)
+                    .step(1.0)
                     .disabled(!enabled)
                     .component("iced_cube::timeline");
                 match time.clone() {

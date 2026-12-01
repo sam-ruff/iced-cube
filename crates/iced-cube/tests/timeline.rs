@@ -536,7 +536,7 @@ fn a_timed_timeline_reports_when_the_current_step_began() {
     assert_eq!(
         semantic::yaml(element),
         "- slider \"Timeline\" [disabled=false] [focused=false] [focusable] [value=4] [min=0] [max=4] \
-         [prop:time_ms=\"60000\"]\n"
+         [step=1] [prop:time_ms=\"60000\"]\n"
     );
 }
 
@@ -549,12 +549,12 @@ fn the_timeline_reports_itself_as_a_slider_over_its_steps() {
         .into();
     assert_eq!(
         semantic::yaml(element),
-        "- slider \"Steps\" [disabled=false] [focused=false] [focusable] [value=2] [min=0] [max=4]\n"
+        "- slider \"Steps\" [disabled=false] [focused=false] [focusable] [value=2] [min=0] [max=4] [step=1]\n"
     );
     let disabled: Element<'_, Message> = timeline::timeline(STEPS, 0).into();
     assert_eq!(
         semantic::yaml(disabled),
-        "- slider \"Timeline\" [disabled] [value=0] [min=0] [max=4]\n"
+        "- slider \"Timeline\" [disabled] [value=0] [min=0] [max=4] [step=1]\n"
     );
 }
 
