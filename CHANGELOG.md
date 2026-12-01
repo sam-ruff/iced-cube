@@ -1,3 +1,9 @@
+## [0.0.24](https://github.com/sam-ruff/iced-cube/compare/v0.0.23...v0.0.24) (2026-12-01)
+
+### Bug Fixes
+
+* complete icedwright semantics and Tab reach for every interactive component ([#23](https://github.com/sam-ruff/iced-cube/issues/23)) ([274eb5f](https://github.com/sam-ruff/iced-cube/commit/274eb5f776bceb2a00f7c0205b24e64888a78252))
+
 ## [0.0.23](https://github.com/sam-ruff/iced-cube/compare/v0.0.22...v0.0.23) (2026-11-30)
 
 ### Features
