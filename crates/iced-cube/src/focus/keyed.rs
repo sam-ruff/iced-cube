@@ -105,6 +105,7 @@ mod widget {
         on_action: Box<dyn Fn(A) -> Vec<Message> + 'a>,
         radius: f32,
         hold_keys: bool,
+        roving: bool,
     }
 
     /// Captures every key `keymap` binds while `content` has keys, sending
@@ -121,6 +122,7 @@ mod widget {
             on_action: Box::new(on_action),
             radius: 0.0,
             hold_keys: false,
+            roving: false,
         }
     }
 
@@ -136,6 +138,13 @@ mod widget {
         #[cfg(feature = "slider")]
         pub(crate) fn hold_keys(mut self) -> Self {
             self.hold_keys = true;
+            self
+        }
+
+        /// Makes this a stop of the enclosing `focus::roving` group.
+        #[cfg(feature = "accordion")]
+        pub(crate) fn roving(mut self) -> Self {
+            self.roving = true;
             self
         }
     }
@@ -208,6 +217,9 @@ mod widget {
             operation: &mut dyn Operation,
         ) {
             let scope = tree.state.downcast_mut::<Scope>();
+            if self.roving {
+                operation.custom(None, layout.bounds(), scope);
+            }
             report(operation, None, layout.bounds(), scope);
             // Under icedwright the content nests under the focus report, so
             // the recorder folds the focus into the component's annotation.

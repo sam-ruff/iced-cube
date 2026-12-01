@@ -49,6 +49,6 @@ Semibold headings separate each section from its muted body text. Content inheri
 
 Clicking the header of an open section closes it in both modes.
 
-Each header is a stop for Tab, and Enter or Space opens or closes the focused one. Up and Down move the open section, not the focus. Shortcuts act only while a header has keyboard focus or was the last thing pressed, so the arrow keys stay with scrolling content, fields inside a section and other controls the rest of the time. To expand and collapse every section from anywhere, pass key presses to `state.key_events` with `accordion::app_keymap()`.
+Each header is a stop for Tab, and Enter or Space opens or closes the focused one. Up and Down move focus to the next or previous header, wrapping round, and Home and End to the first or last; fields and buttons inside an open section are left to Tab. Shortcuts act only while a header has keyboard focus or was the last thing pressed, so the arrow keys stay with scrolling content, fields inside a section and other controls the rest of the time. To expand and collapse every section from anywhere, pass key presses to `state.key_events` with `accordion::app_keymap()`.
 
-The state does not know which sections exist, so keyboard actions take the section ids in display order. `Next` and `Previous` move the most recently opened section along that list, and `ExpandAll` only applies in Multiple mode.
+The state does not know which sections exist, so keyboard actions take the section ids in display order. `Next` and `Previous` move the most recently opened section along that list and have no default chords, and `ExpandAll` only applies in Multiple mode.

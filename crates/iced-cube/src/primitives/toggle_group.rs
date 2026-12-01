@@ -96,6 +96,10 @@ pub enum Event<Id> {
     /// Single mode: moves the selection to the previous enabled item,
     /// wrapping.
     Previous,
+    /// Single mode: moves the selection to the first enabled item.
+    First,
+    /// Single mode: moves the selection to the last enabled item.
+    Last,
 }
 
 /// The items and which of them are on.
@@ -209,6 +213,8 @@ impl<Id: Copy + PartialEq> State<Id> {
             Event::Toggle(id) => self.toggle(id),
             Event::Next => self.step(true),
             Event::Previous => self.step(false),
+            Event::First => self.jump(self.items.iter().position(|item| !item.disabled)),
+            Event::Last => self.jump(self.items.iter().rposition(|item| !item.disabled)),
         };
         changed.then(|| self.selected())
     }
@@ -249,13 +255,18 @@ impl<Id: Copy + PartialEq> State<Id> {
         let current = self.selected.iter().position(|on| *on);
         let start = current.unwrap_or(if forward { len - 1 } else { 0 });
         let offset = if forward { 1 } else { len - 1 };
-        let Some(target) = (1..=len)
+        let target = (1..=len)
             .map(|n| (start + offset * n) % len)
-            .find(|&index| !self.items[index].disabled)
-        else {
+            .find(|&index| !self.items[index].disabled);
+        self.jump(target)
+    }
+
+    /// Moves a single-mode selection to `target`. Returns whether it changed.
+    fn jump(&mut self, target: Option<usize>) -> bool {
+        let Some(target) = target.filter(|_| self.mode == Mode::Single) else {
             return false;
         };
-        if current == Some(target) {
+        if self.selected[target] {
             return false;
         }
         self.selected.fill(false);
@@ -277,6 +288,8 @@ impl<Id: Copy + PartialEq> State<Id> {
 pub enum Action {
     Next,
     Previous,
+    First,
+    Last,
 }
 
 impl Action {
@@ -289,12 +302,14 @@ impl Action {
         Some(match self {
             Action::Next => Event::Next,
             Action::Previous => Event::Previous,
+            Action::First => Event::First,
+            Action::Last => Event::Last,
         })
     }
 }
 
 impl keys::Action for Action {
-    const ALL: &'static [Self] = &[Action::Next, Action::Previous];
+    const ALL: &'static [Self] = &[Action::Next, Action::Previous, Action::First, Action::Last];
 
     fn defaults() -> Keymap<Self> {
         default_keymap()
@@ -304,6 +319,8 @@ impl keys::Action for Action {
         match self {
             Action::Next => "Next",
             Action::Previous => "Previous",
+            Action::First => "First",
+            Action::Last => "Last",
         }
     }
 
@@ -313,6 +330,8 @@ impl keys::Action for Action {
             Action::Previous => {
                 "Turns on the previous enabled item of a single-choice group, wrapping."
             }
+            Action::First => "Turns on the first enabled item of a single-choice group.",
+            Action::Last => "Turns on the last enabled item of a single-choice group.",
         }
     }
 }
@@ -323,6 +342,8 @@ impl keys::Action for Action {
 /// | --- | --- |
 /// | `ArrowRight` | [`Action::Next`] |
 /// | `ArrowLeft` | [`Action::Previous`] |
+/// | `Home` | [`Action::First`] |
+/// | `End` | [`Action::Last`] |
 ///
 /// These are the keys tabs use, since a single-choice group switches views
 /// the same way. The group resolves them itself while it has keyboard focus
@@ -332,6 +353,8 @@ pub fn default_keymap() -> Keymap<Action> {
     Keymap::new()
         .bind(Chord::named(Named::ArrowRight), Action::Next)
         .bind(Chord::named(Named::ArrowLeft), Action::Previous)
+        .bind(Chord::named(Named::Home), Action::First)
+        .bind(Chord::named(Named::End), Action::Last)
 }
 
 /// A toggle group builder. Convert it into an [`Element`] to render.
@@ -732,6 +755,35 @@ mod tests {
     }
 
     #[test]
+    fn first_and_last_skip_disabled_items() {
+        let ends = [
+            item(0, "A").disabled(true),
+            item(1, "B"),
+            item(2, "C"),
+            item(3, "D").disabled(true),
+        ];
+        let mut state = State::single(ends).with_selected([2]);
+        assert_eq!(state.update(Event::First), Some(vec![1]));
+        assert_eq!(state.update(Event::First), None, "already first");
+        assert_eq!(state.update(Event::Last), Some(vec![2]));
+        assert_eq!(state.update(Event::Last), None, "already last");
+
+        let mut none = State::single(items());
+        assert_eq!(none.update(Event::Last), Some(vec![3]));
+    }
+
+    #[test]
+    fn first_and_last_do_nothing_in_multiple_mode_or_without_enabled_items() {
+        let mut multiple = State::multiple(items());
+        assert_eq!(multiple.update(Event::First), None);
+        assert_eq!(multiple.update(Event::Last), None);
+        let mut empty: State<u8> = State::single([]);
+        assert_eq!(empty.update(Event::First), None);
+        let mut disabled = State::single([item(0, "A").disabled(true)]);
+        assert_eq!(disabled.update(Event::Last), None);
+    }
+
+    #[test]
     fn next_from_nothing_picks_the_first_and_previous_the_last() {
         let mut forward = State::single(items());
         assert_eq!(forward.update(Event::Next), Some(vec![0]));
@@ -771,6 +823,8 @@ mod tests {
         let keymap = default_keymap();
         assert_eq!(press(&keymap, "ArrowRight"), Some(Action::Next));
         assert_eq!(press(&keymap, "ArrowLeft"), Some(Action::Previous));
+        assert_eq!(press(&keymap, "Home"), Some(Action::First));
+        assert_eq!(press(&keymap, "End"), Some(Action::Last));
         assert_eq!(press(&keymap, "Tab"), None);
         for action in <Action as keys::Action>::ALL {
             assert!(!keymap.chords(action).is_empty(), "{action:?}");
@@ -793,12 +847,15 @@ mod tests {
         let mut single = State::single(items()).with_selected([0]);
         assert_eq!(Action::Next.event(&single), Some(Event::Next));
         assert_eq!(Action::Previous.event(&single), Some(Event::Previous));
+        assert_eq!(Action::First.event(&single), Some(Event::First));
+        assert_eq!(Action::Last.event(&single), Some(Event::Last));
         let event = Action::Next.event(&single).unwrap();
         assert_eq!(single.update(event), Some(vec![2]));
 
         let multiple = State::multiple(items());
         assert_eq!(Action::Next.event(&multiple), None);
         assert_eq!(Action::Previous.event(&multiple), None);
+        assert_eq!(Action::Last.event(&multiple), None);
     }
 
     #[test]

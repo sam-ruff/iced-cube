@@ -6,9 +6,10 @@
 //! Shortcuts from [`default_keymap`] act only while a section header has
 //! keyboard focus (Tab reaches each one) or was the last thing pressed, so
 //! the arrow keys stay with scrolling content and other controls the rest
-//! of the time. To expand and collapse every section from anywhere, pass
-//! the key presses [`keys::subscription`] delivers to [`State::key_events`]
-//! with [`app_keymap`].
+//! of the time. Up, Down, Home and End move focus between the headers, and
+//! Enter or Space opens or closes the focused one. To expand and collapse
+//! every section from anywhere, pass the key presses [`keys::subscription`]
+//! delivers to [`State::key_events`] with [`app_keymap`].
 
 use std::rc::Rc;
 
@@ -143,20 +144,31 @@ pub enum Action {
     CollapseAll,
     /// Opens or closes the section whose header has the keys.
     Toggle,
+    /// Moves focus to the next header, wrapping.
+    FocusNext,
+    /// Moves focus to the previous header, wrapping.
+    FocusPrevious,
+    FocusFirst,
+    FocusLast,
 }
 
 impl Action {
     /// The events this action sends to `state`, given every section id in
     /// display order. `ExpandAll` does nothing in [`Mode::Single`], and
     /// `Toggle` nothing here, since it needs a header; see
-    /// [`header_events`](Self::header_events).
+    /// [`header_events`](Self::header_events). The focus actions send no
+    /// events: the accordion moves focus itself.
     pub fn events<Id: Copy + PartialEq>(
         self,
         state: &State<Id>,
         sections: &[Id],
     ) -> Vec<Event<Id>> {
         match self {
-            Action::Toggle => Vec::new(),
+            Action::Toggle
+            | Action::FocusNext
+            | Action::FocusPrevious
+            | Action::FocusFirst
+            | Action::FocusLast => Vec::new(),
             Action::Next => step(state, sections, true),
             Action::Previous => step(state, sections, false),
             Action::ExpandAll if state.mode == Mode::Single => Vec::new(),
@@ -181,6 +193,16 @@ impl Action {
         match self {
             Action::Toggle => vec![Event::Toggle(header)],
             _ => self.events(state, sections),
+        }
+    }
+
+    fn focus_step(self) -> Option<focus::Step> {
+        match self {
+            Action::FocusNext => Some(focus::Step::Next),
+            Action::FocusPrevious => Some(focus::Step::Previous),
+            Action::FocusFirst => Some(focus::Step::First),
+            Action::FocusLast => Some(focus::Step::Last),
+            _ => None,
         }
     }
 }
@@ -216,6 +238,10 @@ impl keys::Action for Action {
         Action::ExpandAll,
         Action::CollapseAll,
         Action::Toggle,
+        Action::FocusNext,
+        Action::FocusPrevious,
+        Action::FocusFirst,
+        Action::FocusLast,
     ];
 
     fn defaults() -> Keymap<Self> {
@@ -229,6 +255,10 @@ impl keys::Action for Action {
             Action::ExpandAll => "ExpandAll",
             Action::CollapseAll => "CollapseAll",
             Action::Toggle => "Toggle",
+            Action::FocusNext => "FocusNext",
+            Action::FocusPrevious => "FocusPrevious",
+            Action::FocusFirst => "FocusFirst",
+            Action::FocusLast => "FocusLast",
         }
     }
 
@@ -243,6 +273,10 @@ impl keys::Action for Action {
             Action::ExpandAll => "Opens every section. Only applies when several may be open.",
             Action::CollapseAll => "Closes every open section.",
             Action::Toggle => "Opens or closes the section whose header has focus.",
+            Action::FocusNext => "Moves focus to the next header, wrapping at the end.",
+            Action::FocusPrevious => "Moves focus to the previous header, wrapping at the start.",
+            Action::FocusFirst => "Moves focus to the first header.",
+            Action::FocusLast => "Moves focus to the last header.",
         }
     }
 }
@@ -251,20 +285,26 @@ impl keys::Action for Action {
 ///
 /// | Keys | Action |
 /// | --- | --- |
-/// | `ArrowDown` | [`Action::Next`] |
-/// | `ArrowUp` | [`Action::Previous`] |
+/// | `ArrowDown` | [`Action::FocusNext`] |
+/// | `ArrowUp` | [`Action::FocusPrevious`] |
+/// | `Home` | [`Action::FocusFirst`] |
+/// | `End` | [`Action::FocusLast`] |
 /// | `Ctrl+Shift+ArrowDown` | [`Action::ExpandAll`] |
 /// | `Ctrl+Shift+ArrowUp` | [`Action::CollapseAll`] |
 /// | `Enter`, `Space` | [`Action::Toggle`] |
 ///
 /// The accordion resolves them itself while a header has keyboard focus or
-/// was the last thing pressed. Pass a changed keymap with
-/// [`Accordion::keymap`]. To expand and collapse from anywhere, pass key
-/// presses to [`State::key_events`] with [`app_keymap`].
+/// was the last thing pressed. [`Action::Next`] and [`Action::Previous`]
+/// have no default chords; bind them to move the open section instead.
+/// Pass a changed keymap with [`Accordion::keymap`]. To expand and collapse
+/// from anywhere, pass key presses to [`State::key_events`] with
+/// [`app_keymap`].
 pub fn default_keymap() -> Keymap<Action> {
     app_keymap()
-        .bind(Chord::named(Named::ArrowDown), Action::Next)
-        .bind(Chord::named(Named::ArrowUp), Action::Previous)
+        .bind(Chord::named(Named::ArrowDown), Action::FocusNext)
+        .bind(Chord::named(Named::ArrowUp), Action::FocusPrevious)
+        .bind(Chord::named(Named::Home), Action::FocusFirst)
+        .bind(Chord::named(Named::End), Action::FocusLast)
         .bind(Chord::named(Named::Enter), Action::Toggle)
         .bind(Chord::named(Named::Space), Action::Toggle)
 }
@@ -362,8 +402,10 @@ where
         } = accordion;
         let sections: Rc<[Id]> = items.iter().map(|(id, _, _)| *id).collect();
         let on_event: Option<Rc<dyn Fn(Event<Id>) -> Message + 'a>> = on_event.map(Rc::from);
+        let enabled = on_event.is_some();
+        let steps = keymap.clone();
 
-        column(items.into_iter().map(|(id, title, content)| {
+        let headers = column(items.into_iter().map(|(id, title, content)| {
             let open = state.is_open(id);
             let keys = on_event.as_ref().map(|on_event| {
                 let (on_event, sections) = (Rc::clone(on_event), Rc::clone(&sections));
@@ -381,7 +423,13 @@ where
                 .map(|on_event| on_event(Event::Toggle(id)));
             section(title, content, open, message, keys)
         }))
-        .width(Length::Fill)
+        .width(Length::Fill);
+        if !enabled {
+            return headers.into();
+        }
+        focus::roving(headers, move |key, modifiers| {
+            steps.resolve(key, modifiers).and_then(Action::focus_step)
+        })
         .into()
     }
 }
@@ -427,6 +475,7 @@ fn section<'a, Message: Clone + 'a>(
     let header: Element<'a, Message> = match keys {
         Some((keymap, on_action)) => focus::keyed(header, keymap, on_action)
             .radius(radius::SM)
+            .roving()
             .into(),
         None => header.into(),
     };
@@ -561,8 +610,12 @@ mod tests {
             let chord: Chord = chord.parse().unwrap();
             keymap.resolve(chord.key(), chord.modifiers())
         };
-        assert_eq!(resolve(&keymap, "ArrowDown"), Some(Action::Next));
-        assert_eq!(resolve(&keymap, "ArrowUp"), Some(Action::Previous));
+        assert_eq!(resolve(&keymap, "ArrowDown"), Some(Action::FocusNext));
+        assert_eq!(resolve(&keymap, "ArrowUp"), Some(Action::FocusPrevious));
+        assert_eq!(resolve(&keymap, "Home"), Some(Action::FocusFirst));
+        assert_eq!(resolve(&keymap, "End"), Some(Action::FocusLast));
+        assert!(keymap.chords(&Action::Next).is_empty());
+        assert!(keymap.chords(&Action::Previous).is_empty());
         assert_eq!(
             resolve(&keymap, "Ctrl+Shift+ArrowDown"),
             Some(Action::ExpandAll)
@@ -572,10 +625,30 @@ mod tests {
             Some(Action::CollapseAll)
         );
         let custom = keymap
-            .unbind_action(&Action::Next)
+            .unbind_action(&Action::FocusNext)
             .bind("N".parse().unwrap(), Action::Next);
         assert_eq!(resolve(&custom, "ArrowDown"), None);
         assert_eq!(resolve(&custom, "n"), Some(Action::Next));
+    }
+
+    #[test]
+    fn focus_actions_move_focus_and_send_no_events() {
+        let sections = [1, 2, 3];
+        let state = State::new(Mode::Single).with_open(2);
+        let steps = [
+            (Action::FocusNext, focus::Step::Next),
+            (Action::FocusPrevious, focus::Step::Previous),
+            (Action::FocusFirst, focus::Step::First),
+            (Action::FocusLast, focus::Step::Last),
+        ];
+        for (action, step) in steps {
+            assert_eq!(action.focus_step(), Some(step));
+            assert!(action.events(&state, &sections).is_empty(), "{action:?}");
+            assert!(action.header_events(&state, &sections, 1).is_empty());
+        }
+        for action in [Action::Next, Action::Toggle, Action::ExpandAll] {
+            assert_eq!(action.focus_step(), None);
+        }
     }
 
     #[test]

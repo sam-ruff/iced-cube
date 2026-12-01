@@ -128,23 +128,72 @@ fn keys_act_only_after_a_header_is_pressed() {
 
     ui.click(FIRST_HEADER);
     assert_eq!(ui.state.open(), [1]);
+    // The pressed header hands focus to the next one, which Enter opens.
     assert!(ui.tap(named(Named::ArrowDown)));
+    assert_eq!(ui.state.open(), [1], "moving focus opens nothing");
+    ui.tap(named(Named::Enter));
     assert_eq!(ui.state.open(), [2]);
-    ui.tap(named(Named::ArrowUp));
-    ui.tap(named(Named::ArrowUp));
-    assert_eq!(ui.state.open(), [3], "wraps round");
 
     // A press elsewhere hands the keys back to the rest of the app.
     ui.click(Point::new(20.0, 590.0));
     assert!(!ui.tap(named(Named::ArrowDown)));
+    assert!(!ui.tap(named(Named::Enter)));
+    assert_eq!(ui.state.open(), [2]);
+}
+
+#[test]
+fn up_and_down_move_focus_between_headers_and_wrap() {
+    let mut ui = support::Harness::new(
+        State::new(Mode::Multiple).with_open(1),
+        keyed_view,
+        keyed_update,
+    );
+    ui.focus_next();
+    // The open section's field is skipped: only headers are stops.
+    assert!(ui.tap(named(Named::ArrowDown)));
+    ui.tap(named(Named::Enter));
+    assert_eq!(ui.state.open(), [1, 2]);
+
+    ui.tap(named(Named::ArrowDown));
+    ui.tap(named(Named::ArrowDown));
+    ui.tap(named(Named::Space));
+    assert_eq!(ui.state.open(), [2], "wraps round to the first header");
+
+    ui.tap(named(Named::ArrowUp));
+    ui.tap(named(Named::Enter));
+    assert_eq!(ui.state.open(), [2, 3], "wraps back to the last header");
+}
+
+#[test]
+fn home_and_end_move_focus_to_the_first_and_last_headers() {
+    let mut ui = support::Harness::new(State::new(Mode::Multiple), keyed_view, keyed_update);
+    ui.focus_next();
+    assert!(ui.tap(named(Named::End)));
+    ui.tap(named(Named::Enter));
     assert_eq!(ui.state.open(), [3]);
+
+    assert!(ui.tap(named(Named::Home)));
+    ui.tap(named(Named::Enter));
+    assert_eq!(ui.state.open(), [3, 1]);
+}
+
+#[test]
+fn tab_carries_on_from_the_header_focus_moved_to() {
+    let mut ui = support::Harness::new(State::new(Mode::Single), keyed_view, keyed_update);
+    ui.focus_next();
+    ui.tap(named(Named::End));
+    // From the last header, Tab reaches the field after the accordion.
+    ui.focus_next();
+    assert!(!ui.tap(named(Named::ArrowDown)));
+    assert!(!ui.tap(named(Named::Enter)));
+    assert!(ui.state.open().is_empty());
 }
 
 #[test]
 fn tab_reaches_each_header_and_tab_away_takes_the_keys() {
     let mut ui = support::Harness::new(State::new(Mode::Single), keyed_view, keyed_update);
     ui.focus_next();
-    assert!(ui.tap(named(Named::ArrowDown)));
+    assert!(ui.tap(named(Named::Enter)));
     assert_eq!(ui.state.open(), [1]);
 
     // The open section's field, then the other two headers, then the
@@ -247,11 +296,76 @@ fn app_wide_chords_expand_and_collapse_once_wherever_focus_is() {
     app_press(&mut ui, chord, named(Named::ArrowUp));
     assert!(ui.state.open().is_empty(), "header pressed");
 
-    app_press(&mut ui, Modifiers::empty(), named(Named::ArrowDown));
-    assert_eq!(ui.state.open(), [1], "the pressed header moves on");
     ui.click(Point::new(20.0, 590.0));
     app_press(&mut ui, Modifiers::empty(), named(Named::ArrowDown));
-    assert_eq!(ui.state.open(), [1], "plain arrows are not app-wide");
+    assert!(ui.state.open().is_empty(), "plain arrows are not app-wide");
+}
+
+#[derive(Debug, Default)]
+struct Nested {
+    outer: State<u8>,
+    inner: State<u8>,
+}
+
+#[derive(Debug, Clone)]
+enum NestedMessage {
+    Outer(Event<u8>),
+    Inner(Event<u8>),
+}
+
+/// An accordion whose open first section holds another accordion.
+fn nested_view(state: &Nested) -> Element<'_, NestedMessage> {
+    accordion(&state.outer)
+        .item(
+            1,
+            "Shipping",
+            accordion(&state.inner)
+                .item(1, "Rates", text("By weight."))
+                .item(2, "Carriers", text("Two of them."))
+                .on_event(NestedMessage::Inner),
+        )
+        .item(2, "Returns", text("Return within 30 days."))
+        .item(3, "Support", text("Email us."))
+        .on_event(NestedMessage::Outer)
+        .into()
+}
+
+fn nested_update(state: &mut Nested, message: NestedMessage) {
+    let _ = match message {
+        NestedMessage::Outer(event) => state.outer.update(event),
+        NestedMessage::Inner(event) => state.inner.update(event),
+    };
+}
+
+#[test]
+fn a_nested_accordion_keeps_its_own_headers() {
+    let state = || Nested {
+        outer: State::new(Mode::Multiple).with_open(1),
+        inner: State::new(Mode::Multiple),
+    };
+    let mut ui = support::Harness::new(state(), nested_view, nested_update);
+    ui.focus_next();
+    ui.tap(named(Named::ArrowDown));
+    ui.tap(named(Named::Enter));
+    assert_eq!(
+        ui.state.outer.open(),
+        [1, 2],
+        "the inner headers are skipped"
+    );
+    assert!(ui.state.inner.open().is_empty());
+
+    // Tab reaches the inner first header straight after the outer first.
+    let mut ui = support::Harness::new(state(), nested_view, nested_update);
+    ui.focus_next();
+    ui.focus_next();
+    ui.tap(named(Named::ArrowDown));
+    ui.tap(named(Named::ArrowDown));
+    ui.tap(named(Named::Enter));
+    assert_eq!(ui.state.inner.open(), [1], "wraps within the inner group");
+    ui.tap(named(Named::End));
+    ui.tap(named(Named::Enter));
+    assert_eq!(ui.state.inner.open(), [1, 2]);
+    assert_eq!(ui.state.outer.open(), [1]);
 }
 
 #[cfg(feature = "icedwright")]
