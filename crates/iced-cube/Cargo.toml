@@ -197,7 +197,7 @@ calendar = [
 [dependencies]
 iced = { version = "0.14.0", default-features = false, features = ["svg", "advanced"] }
 icedwright-locator = { version = "=0.0.3", optional = true }
-icedwright-probe = { version = "0.1.1", features = ["semantics"], optional = true }
+icedwright-probe = { version = "0.1.3", features = ["semantics"], optional = true }
 icedwright-semantics = { version = "=0.0.3", optional = true }
 jiff = { version = "1.0.1", features = ["js"], optional = true }
 lucide-static-svg = "=1.48.0"
@@ -210,7 +210,7 @@ futures = "0.3.34"
 iced = { version = "0.14.0", default-features = false, features = ["svg", "advanced", "tiny-skia"] }
 iced_test = "0.14.0"
 icedwright-locator = "=0.0.3"
-icedwright-probe = { version = "0.1.1", features = ["control"] }
+icedwright-probe = { version = "0.1.3", features = ["control"] }
 icedwright-protocol = "0.1"
 icedwright-semantics = { version = "=0.0.3", features = ["collect"] }
 icedwright-types = "0.1"
