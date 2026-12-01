@@ -447,15 +447,13 @@ fn item<'a, Id, Message: Clone + 'a>(
     };
     #[cfg(feature = "icedwright")]
     let element = {
-        let mut annotated = icedwright_probe::semantic(element)
+        icedwright_probe::semantic(element)
             .role(icedwright_probe::role::Tab)
             .name(tab.label.as_str())
             .selected(selected)
-            .component("iced_cube::tabs");
-        if !enabled {
-            annotated = annotated.disabled(true);
-        }
-        annotated.into()
+            .disabled(!enabled)
+            .component("iced_cube::tabs")
+            .into()
     };
     element
 }

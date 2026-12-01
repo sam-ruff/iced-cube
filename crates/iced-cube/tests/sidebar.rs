@@ -331,12 +331,138 @@ fn the_sidebar_reports_navigation_with_groups_of_links() {
         semantic::yaml(view(&state)),
         "- navigation \"Sidebar\":\n  - scrollview:\n    - list:\n\
          \x20     - group \"Platform\":\n        - text: Platform\n\
-         \x20       - link \"Home\" [current]:\n          - text: Home\n\
-         \x20       - link \"Inbox\" [current=false]:\n          - text: Inbox\n          - text: 4\n\
-         \x20       - link \"Projects\" [current=false]:\n          - text: Projects\n\
+         \x20       - link \"Home\" [disabled=false] [focused=false] [current] [focusable]:\n          - text: Home\n\
+         \x20       - link \"Inbox\" [disabled=false] [focused=false] [current=false] [focusable]:\n          - text: Inbox\n          - text: 4\n\
+         \x20       - link \"Projects\" [disabled=false] [focused=false] [current=false] [focusable]:\n          - text: Projects\n\
          \x20     - group \"Account\":\n\
-         \x20       - button \"Account\" [expanded]:\n          - text: Account\n\
-         \x20       - link \"Settings\" [current=false]:\n          - text: Settings\n\
+         \x20       - button \"Account\" [disabled=false] [expanded] [focused=false] [focusable]:\n          - text: Account\n\
+         \x20       - link \"Settings\" [disabled=false] [focused=false] [current=false] [focusable]:\n          - text: Settings\n\
          - text: Page content\n"
     );
+}
+
+mod support;
+
+mod tab {
+    use iced::keyboard::Key;
+    use iced::keyboard::key::Named;
+    use iced::widget::text_input;
+    use iced::{Element, Event as Input, window};
+    use iced_cube::navigation::sidebar::{Event, Row, State, sidebar};
+
+    use super::{Page, state, support};
+
+    #[derive(Debug, Clone, PartialEq)]
+    enum Message {
+        Sidebar(Event<Page>),
+        Typed(String),
+    }
+
+    fn view(state: &State<Page>) -> Element<'_, Message> {
+        sidebar(state)
+            .content(text_input("Search", "").on_input(Message::Typed))
+            .on_event(Message::Sidebar)
+            .into()
+    }
+
+    fn update(state: &mut State<Page>, message: Message) {
+        if let Message::Sidebar(event) = message {
+            let _ = state.update(event);
+        }
+    }
+
+    fn harness() -> support::Harness<State<Page>, Message> {
+        support::Harness::new(state(), view, update)
+    }
+
+    fn key(named: Named) -> Key {
+        Key::Named(named)
+    }
+
+    /// Moves focus as Tab does, then lets the sidebar hear of it on the
+    /// next frame.
+    fn tab(ui: &mut support::Harness<State<Page>, Message>) {
+        ui.focus_next();
+        let _ = ui.batch([Input::Window(window::Event::RedrawRequested(
+            iced::time::Instant::now(),
+        ))]);
+    }
+
+    #[test]
+    fn tab_reaches_each_item_in_turn_and_rings_it() {
+        let mut ui = harness();
+        tab(&mut ui);
+        assert!(ui.state.is_focused());
+        assert!(ui.state.shows_highlight(), "the focused row is ringed");
+        assert_eq!(ui.state.highlighted(), Some(Row::Item(Page::Home)));
+        tab(&mut ui);
+        assert_eq!(ui.state.highlighted(), Some(Row::Item(Page::Inbox)));
+        tab(&mut ui);
+        assert_eq!(ui.state.highlighted(), Some(Row::Item(Page::Projects)));
+        tab(&mut ui);
+        assert_eq!(ui.state.highlighted(), Some(Row::Group(1)));
+        tab(&mut ui);
+        assert_eq!(ui.state.highlighted(), Some(Row::Item(Page::Settings)));
+    }
+
+    #[test]
+    fn enter_and_space_activate_the_focused_row() {
+        let mut ui = harness();
+        tab(&mut ui);
+        tab(&mut ui);
+        assert!(ui.tap(key(Named::Enter)));
+        assert_eq!(ui.state.active(), Some(Page::Inbox));
+
+        tab(&mut ui);
+        tab(&mut ui);
+        assert!(ui.tap(key(Named::Space)));
+        assert!(!ui.state.is_group_open(1), "Space toggled the heading");
+    }
+
+    #[test]
+    fn enter_straight_after_tab_activates_the_row_tab_reached() {
+        let mut ui = harness();
+        ui.focus_next();
+        ui.focus_next();
+        assert!(ui.tap(key(Named::Enter)));
+        assert_eq!(ui.state.active(), Some(Page::Inbox));
+    }
+
+    #[test]
+    fn tab_carries_on_from_where_the_arrows_left_the_highlight() {
+        let mut ui = harness();
+        tab(&mut ui);
+        assert!(ui.tap(key(Named::ArrowDown)));
+        assert!(ui.tap(key(Named::ArrowDown)));
+        assert_eq!(ui.state.highlighted(), Some(Row::Item(Page::Projects)));
+        tab(&mut ui);
+        assert_eq!(ui.state.highlighted(), Some(Row::Group(1)));
+    }
+
+    #[test]
+    fn tab_out_of_the_sidebar_gives_up_its_focus_and_keys() {
+        let mut ui = harness();
+        for _ in 0..5 {
+            tab(&mut ui);
+        }
+        assert_eq!(ui.state.highlighted(), Some(Row::Item(Page::Settings)));
+        tab(&mut ui);
+        assert!(!ui.state.is_focused());
+        assert!(!ui.state.shows_highlight());
+        let _ = ui.tap(key(Named::ArrowUp));
+        assert_eq!(
+            ui.state.highlighted(),
+            Some(Row::Item(Page::Settings)),
+            "the arrows are the field's now"
+        );
+    }
+
+    #[test]
+    fn a_press_after_tab_hides_the_ring_but_keeps_the_keys() {
+        let mut ui = harness();
+        tab(&mut ui);
+        ui.click(iced::Point::new(20.0, 120.0));
+        assert!(ui.state.is_focused());
+        assert!(!ui.state.shows_highlight());
+    }
 }

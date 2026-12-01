@@ -194,10 +194,8 @@ fn annotate<'a, Message: 'a>(
     let mut annotated = semantic(element)
         .role(role::CheckBox)
         .checked(checked)
+        .disabled(!enabled)
         .component("iced_cube::checkbox");
-    if !enabled {
-        annotated = annotated.disabled(true);
-    }
     if let Some(name) = name {
         annotated = annotated.name(name);
     }

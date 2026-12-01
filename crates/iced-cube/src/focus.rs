@@ -8,13 +8,28 @@
 //! keys press it.
 
 #[cfg(any(
+    feature = "bottom-nav",
+    feature = "breadcrumb",
     feature = "button",
     feature = "checkbox",
+    feature = "chip",
     feature = "radio",
     feature = "switch",
     feature = "toggle"
 ))]
 mod control;
+
+#[cfg(any(
+    feature = "bottom-nav",
+    feature = "breadcrumb",
+    feature = "button",
+    feature = "checkbox",
+    feature = "chip",
+    feature = "radio",
+    feature = "switch",
+    feature = "toggle"
+))]
+pub(crate) use control::Ring;
 
 #[cfg(any(
     feature = "button",
@@ -23,7 +38,19 @@ mod control;
     feature = "switch",
     feature = "toggle"
 ))]
-pub(crate) use control::{Ring, focusable};
+pub(crate) use control::focusable;
+
+#[cfg(any(
+    feature = "bottom-nav",
+    feature = "breadcrumb",
+    feature = "chip",
+    feature = "pagination",
+    feature = "status-bar"
+))]
+pub(crate) use control::focusable_message;
+
+#[cfg(feature = "sidebar")]
+pub(crate) use control::activates;
 
 #[cfg(any(
     feature = "accordion",
@@ -122,8 +149,11 @@ fn is_pointer_press(event: &Event) -> bool {
 
 /// The named key of a press without modifiers, if the event is one.
 #[cfg(any(
+    feature = "bottom-nav",
+    feature = "breadcrumb",
     feature = "button",
     feature = "checkbox",
+    feature = "chip",
     feature = "radio",
     feature = "select",
     feature = "switch",

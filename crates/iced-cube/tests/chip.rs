@@ -149,6 +149,6 @@ fn a_chip_reports_a_group_with_its_remove_button() {
     let element: Element<'_, Message> = chip("Rust").on_remove(Message::Remove("rust")).into();
     assert_eq!(
         semantic::yaml(element),
-        "- group \"Rust\":\n  - text: Rust\n  - button \"Remove Rust\"\n"
+        "- group \"Rust\":\n  - text: Rust\n  - button \"Remove Rust\" [disabled=false] [focused=false] [focusable]\n"
     );
 }

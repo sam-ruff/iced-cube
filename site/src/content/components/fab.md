@@ -24,6 +24,11 @@ api:
     description: "Sets a widget id, for finding the fab in tests."
   - name: "fab::style(tokens, status)"
     description: "The button style for a status, for drawing something to match."
+keyboard:
+  - keys: "Tab, Shift + Tab"
+    action: "Moves keyboard focus to or from the button, wherever the app runs iced's focus_next and focus_previous."
+  - keys: "Enter, Space"
+    action: "Presses the focused button."
 ---
 
 A fab does not place itself. Lay it over the screen with an iced `stack`, in a `container` aligned to the corner you want, as the first example does. Pad the container so the fab clears the edge and anything else that floats there, such as a [bottom navigation](../bottom-nav/) bar.

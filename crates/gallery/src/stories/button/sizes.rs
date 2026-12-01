@@ -19,7 +19,9 @@ impl Example {
             button("Small").size(Size::Sm).on_press(Message::Pressed),
             button("Medium").size(Size::Md).on_press(Message::Pressed),
             button("Large").size(Size::Lg).on_press(Message::Pressed),
-            icon_button(lucide!(ArrowUpRight)).on_press(Message::Pressed),
+            icon_button(lucide!(ArrowUpRight))
+                .label("Open")
+                .on_press(Message::Pressed),
         ]
         .spacing(8)
         .align_y(Alignment::Center)

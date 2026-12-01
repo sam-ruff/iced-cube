@@ -37,7 +37,7 @@ api:
   - name: ".label_width(px)"
     description: "Width of the lane labels, 96 by default. Only used when there are lanes."
   - name: ".label(text)"
-    description: "The name tests and assistive tools know it by, Timeline by default."
+    description: "The name tests and assistive tools know it by, Timeline by default. Under the icedwright feature the timeline is a slider whose value is the current step's index, from 0 to the last."
   - name: ".width(length)"
     description: "Overrides the width. Timelines fill the available width by default, and are as tall as their track and lanes."
   - name: "timeline::default_keymap()"
@@ -59,3 +59,5 @@ Give each step a time with `.times(...)` when how long things took matters, such
 Use `.on_hover(...)` to preview a step, such as its screenshot, while the pointer moves along the track. Clear the preview when the message carries `None`.
 
 Shortcuts act only while the timeline has keyboard focus (Tab reaches it and draws a ring) or was the last thing pressed, so several on one screen never fight over the arrow keys. A press anywhere else hands the keys back.
+
+In tests, the timeline reports itself as a slider whose value is always the current step's index, however the steps are placed. Its bounds run from the first tick to the last, so setting a value by dragging to where it maps evenly along them lands on that step when the steps sit evenly. Steps placed by time are spread unevenly, so pick one of those by pressing its tick, at its place in `Timing::positions()`, or with the keys.

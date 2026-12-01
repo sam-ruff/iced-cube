@@ -974,7 +974,7 @@ where
             };
             let base = tab_view(document, look, max_label_width, on_close.clone(), false);
             let Some(on_event) = on_event.clone() else {
-                return annotate_tab(base, document, active);
+                return annotate_tab(base, document, look);
             };
             let hovered = Look {
                 hovered: true,
@@ -990,7 +990,7 @@ where
                     .keymap(context_menu_keymap.clone())
                     .on_event(move |event| on_event(Event::Menu(event)))
                     .into();
-            annotate_tab(tab, document, active)
+            annotate_tab(tab, document, look)
         };
         let (pinned, unpinned) = state.documents.split_at(state.pinned_count());
         let pinned_row = row(pinned.iter().map(&tab)).into();
@@ -1015,7 +1015,7 @@ where
             .label("All tabs")
             .tooltip(None)
             .size(ButtonSize::Sm)
-            .pressed(open)
+            .expanded(open)
             .on_press_maybe(toggle);
         let mut overflow = anchored(trigger)
             .kind("iced_cube::document_tabs")
@@ -1073,12 +1073,13 @@ where
 fn annotate_tab<'a, Id, Message: 'a>(
     tab: Element<'a, Message>,
     document: &'a Document<Id>,
-    active: bool,
+    look: Look,
 ) -> Element<'a, Message> {
     icedwright_probe::semantic(tab)
         .role(icedwright_probe::role::Tab)
         .name(document.label.as_str())
-        .selected(active)
+        .selected(look.active)
+        .disabled(!look.enabled)
         .prop("unsaved", if document.modified { "true" } else { "false" })
         .click_clock(icedwright_probe::ClickClock::Probe)
         .component("iced_cube::document_tabs")
@@ -1089,7 +1090,7 @@ fn annotate_tab<'a, Id, Message: 'a>(
 fn annotate_tab<'a, Id, Message>(
     tab: Element<'a, Message>,
     _document: &'a Document<Id>,
-    _active: bool,
+    _look: Look,
 ) -> Element<'a, Message> {
     tab
 }
@@ -1284,14 +1285,12 @@ fn close_button<'a, Message: Clone + 'a>(
     .into();
     #[cfg(feature = "icedwright")]
     let button = {
-        let mut annotated = icedwright_probe::semantic(button)
+        icedwright_probe::semantic(button)
             .role(icedwright_probe::role::Button)
             .name(format!("Close {label}"))
-            .component("iced_cube::document_tabs");
-        if !enabled {
-            annotated = annotated.disabled(true);
-        }
-        annotated.into()
+            .disabled(!enabled)
+            .component("iced_cube::document_tabs")
+            .into()
     };
     #[cfg(not(feature = "icedwright"))]
     let _ = label;

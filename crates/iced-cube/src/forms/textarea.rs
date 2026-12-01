@@ -247,12 +247,10 @@ impl<'a, Message: Clone + 'a> From<Textarea<'a, Message>> for Element<'a, Messag
                 .multiline(true)
                 .value(textarea.content.text())
                 .caret_clock(CaretClock::Iced)
+                .disabled(!enabled)
                 .component("iced_cube::textarea");
             if let Some(placeholder) = placeholder {
                 annotated = annotated.placeholder(placeholder);
-            }
-            if !enabled {
-                annotated = annotated.disabled(true);
             }
             if invalid {
                 annotated = annotated.invalid(true);

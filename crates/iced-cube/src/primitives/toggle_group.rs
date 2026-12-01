@@ -8,6 +8,8 @@
 //! Shortcuts from [`default_keymap`] move a single-choice group's selection
 //! only while the group has keyboard focus (Tab reaches it) or was the last
 //! thing pressed, so several on one screen never fight over the arrow keys.
+//! In a multiple-choice group Tab reaches each enabled item instead, and
+//! Enter or Space switches it.
 //! To move it from anywhere too, pass the key presses
 //! [`keys::subscription`] delivers to [`State::key_event`] with a keymap of
 //! chords nothing else on the screen uses.
@@ -474,6 +476,12 @@ where
             let position = Position::of(index, len);
             #[cfg(feature = "icedwright")]
             let enabled = message.is_some();
+            // A single-choice group takes focus as a whole; in a multiple
+            // one each item is a stop of its own.
+            let on_activate = message
+                .clone()
+                .filter(|_| state.mode == Mode::Multiple)
+                .map(|message| Box::new(move || message.clone()) as Box<dyn Fn() -> Message + 'a>);
             let item = toggle::button(
                 entry.label.as_str(),
                 entry.icon,
@@ -483,6 +491,8 @@ where
                 message,
                 move |tokens, status| item_style(tokens, variant, position, pressed, status),
             );
+            let item: Element<'a, Message> =
+                focus::focusable(item, on_activate, focus::Ring::around(radius::MD)).into();
             #[cfg(feature = "icedwright")]
             let item = toggle::annotate(
                 item,

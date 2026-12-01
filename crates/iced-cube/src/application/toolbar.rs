@@ -947,7 +947,7 @@ where
         .label(more.to_owned())
         .tooltip(tooltip.filter(|_| !open))
         .size(state.size)
-        .pressed(open)
+        .expanded(open)
         .on_press_maybe(
             on_event.map(|on_event| on_event(Event::Overflow(split, dropdown_menu::Event::Toggle))),
         );

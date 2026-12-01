@@ -418,9 +418,9 @@ fn an_open_context_menu_reports_a_menu_owned_by_its_area() {
     assert_eq!(
         icedwright_semantics::yaml::write(&tree, menu.id, &Default::default()),
         "- menu:\n  - scrollview:\n\
-         \x20   - menuitem \"Back\":\n      - text: Back\n\
+         \x20   - menuitem \"Back\" [disabled=false]:\n      - text: Back\n\
          \x20   - menuitem \"Forward\" [disabled]:\n      - text: Forward\n\
-         \x20   - menuitem \"Reload\":\n      - text: Reload\n"
+         \x20   - menuitem \"Reload\" [disabled=false]:\n      - text: Reload\n"
     );
     assert!(tree.iter().any(|node| node.relations.owns == vec![menu.id]));
 }

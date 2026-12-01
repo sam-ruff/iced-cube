@@ -295,7 +295,7 @@ fn the_compare_reports_its_images_and_divider() {
     assert_eq!(
         semantic::yaml(element),
         "- group \"Image compare\" [prop:mode=\"slider\"]:\n  - img \"Before\"\n  - img \"After\"\n  \
-         - separator \"Divider\" [focused=false] [focusable] [value=25] [min=0] [max=100]\n"
+         - separator \"Divider\" [disabled=false] [focused=false] [focusable] [value=25] [min=0] [max=100]\n"
     );
     let single: Element<'_, Message> = image_compare::single(picture()).label("Frame").into();
     assert_eq!(

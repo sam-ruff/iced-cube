@@ -228,6 +228,6 @@ fn a_slider_reports_its_value_in_its_range() {
         .into();
     assert_eq!(
         semantic::yaml(element),
-        "- text: Volume\n- slider \"Volume\" [focused=false] [focusable] [value=42] [min=0] [max=100]\n"
+        "- text: Volume\n- slider \"Volume\" [disabled=false] [focused=false] [focusable] [value=42] [min=0] [max=100]\n"
     );
 }

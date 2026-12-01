@@ -33,6 +33,11 @@ api:
     description: "Renders the three sections. Clickable items render disabled until .on_event is set."
   - name: ".on_event(f) / .compact_below(f32)"
     description: "Maps status bar events to your message, and sets the width below which the items flow onto several lines (480 by default)."
+keyboard:
+  - keys: "Tab, Shift + Tab"
+    action: "Moves keyboard focus to or from each action item, wherever the app runs iced's focus_next and focus_previous."
+  - keys: "Enter, Space"
+    action: "Presses the focused item."
 ---
 
 Status usually comes from outside the UI thread: a sync job, a build, the language server or the editor's cursor. The status bar follows the same channel pattern as [toasts](../toast/). `status_bar::subscription()` creates a bounded channel under a stable id, so iced keeps one stream however often you ask for it, and sends `Event::Ready` with the sender first. Keep the sender and hand clones to producers, which send `Update`s. The receiver drains whatever is waiting in batches, so a burst of cursor moves costs one redraw.

@@ -58,4 +58,4 @@ For a segmented control that spans a settings row, such as System, Light and Dar
 
 Use a single-choice group for a few short options shown side by side, and a [select](../select/) when there are more than four or five. When the options switch between whole views rather than settings, tabs are the clearer choice.
 
-The arrow keys are bound by default because a single-choice group behaves like tabs. As with tabs, they act only while the group has keyboard focus (Tab reaches it and draws a ring) or was the last thing pressed, so several groups, tabs and sliders can share a screen. A press anywhere else hands the keys back. A multiple-choice group takes no keys and no focus stop of its own.
+The arrow keys are bound by default because a single-choice group behaves like tabs. As with tabs, they act only while the group has keyboard focus (Tab reaches it and draws a ring) or was the last thing pressed, so several groups, tabs and sliders can share a screen. A press anywhere else hands the keys back. A multiple-choice group takes no arrow keys; instead Tab reaches each enabled item, like a row of separate toggles, and Enter or Space switches it.

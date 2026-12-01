@@ -66,7 +66,7 @@ fn switches_report_whether_they_are_on() {
     .into();
     assert_eq!(
         semantic::yaml(element),
-        "- switch \"Wi-Fi\" [checked] [focused=false] [focusable]\n\
+        "- switch \"Wi-Fi\" [disabled=false] [checked] [focused=false] [focusable]\n\
          - switch \"Bluetooth\" [disabled] [checked=false]\n"
     );
 }

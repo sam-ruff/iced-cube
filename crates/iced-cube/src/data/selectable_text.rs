@@ -600,7 +600,10 @@ where
             let body = &state.body;
             icedwright_probe::report(operation, layout.bounds(), || {
                 let (lines, carets) = geometry(body);
+                // The surrounding area counts presses on the probe's clock;
+                // without one, a text counts none.
                 let annotation = icedwright_probe::Annotation::new()
+                    .click_clock(icedwright_probe::ClickClock::Probe)
                     .text_size(size)
                     .text_geometry(carets.into_iter().map(|(at, point)| (at, point.into())))
                     .component("iced_cube::selectable_text");
@@ -1458,6 +1461,7 @@ impl<'a, Message: 'a> From<SelectionArea<'a, Message>> for Element<'a, Message> 
         #[cfg(feature = "icedwright")]
         let element = icedwright_probe::semantic(element)
             .role(icedwright_probe::role::Document)
+            .click_clock(icedwright_probe::ClickClock::Probe)
             .component("iced_cube::selection_area")
             .into();
         element

@@ -252,7 +252,7 @@ impl Example {
             icon_button(lucide!(EllipsisVertical))
                 .label("More (F10)")
                 .tooltip(below.filter(|_| !self.menu.is_open()))
-                .pressed(self.menu.is_open())
+                .expanded(self.menu.is_open())
                 .on_press(Message::Menu(dropdown_menu::Event::Toggle)),
         )
         .align(Align::End)

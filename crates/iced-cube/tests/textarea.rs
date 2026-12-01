@@ -252,7 +252,7 @@ fn a_textarea_reports_a_multiline_text_box() {
     let content = Content::with_text("first\nsecond");
     assert_eq!(
         semantic::yaml(view(&content, true)),
-        "- textbox \"Write a note\" [focused=false] [multiline] [focusable] \
+        "- textbox \"Write a note\" [disabled=false] [focused=false] [multiline] [focusable] \
          [placeholder=\"Write a note\"] [prop:caret-clock=\"iced\"]: \"first\\nsecond\"\n"
     );
     let empty = Content::new();

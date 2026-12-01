@@ -311,15 +311,27 @@ fn a_changed_keymap_is_used() {
 }
 
 #[test]
-fn a_multiple_choice_group_takes_no_keys_or_focus() {
+fn a_multiple_choice_group_takes_no_arrow_keys() {
     let mut ui = support::Harness::new(State::multiple(items()), keyed_view, keyed_update);
     ui.click(FIRST_ITEM);
     assert_eq!(ui.state.selected(), [Format::Bold]);
     assert!(!ui.tap(named(Named::ArrowRight)));
-    // Tab goes straight to the text input.
+    assert_eq!(ui.state.selected(), [Format::Bold]);
+}
+
+#[test]
+fn tab_reaches_each_enabled_item_of_a_multiple_choice_group() {
+    let mut ui = support::Harness::new(State::multiple(items()), keyed_view, keyed_update);
+    ui.focus_next();
+    assert!(ui.tap(named(Named::Space)));
+    assert_eq!(ui.state.selected(), [Format::Bold]);
+    ui.focus_next();
+    assert!(ui.tap(named(Named::Enter)));
+    assert_eq!(ui.state.selected(), [Format::Bold, Format::Italic]);
+    // The disabled item is skipped, so Tab goes on to the text input.
     ui.focus_next();
     ui.type_text("x");
-    assert_eq!(ui.state.selected(), [Format::Bold]);
+    assert_eq!(ui.state.selected(), [Format::Bold, Format::Italic]);
 }
 
 #[test]
@@ -389,9 +401,9 @@ fn a_group_reports_each_item_as_a_toggle_button() {
     assert_eq!(
         semantic::yaml(view(&state, Variant::Outline)),
         r#"- group:
-  - togglebutton "Bold" [pressed]:
+  - togglebutton "Bold" [disabled=false] [pressed] [focused=false] [focusable]:
     - text: Bold
-  - togglebutton "Italic" [pressed=false]:
+  - togglebutton "Italic" [disabled=false] [pressed=false] [focused=false] [focusable]:
     - text: Italic
   - togglebutton "Underline" [disabled] [pressed=false]:
     - text: Underline

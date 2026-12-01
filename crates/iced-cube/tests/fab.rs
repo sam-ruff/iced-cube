@@ -81,7 +81,7 @@ fn fabs_are_named_by_their_label_or_tooltip() {
     .into();
     assert_eq!(
         semantic::yaml(element),
-        r#"- button "New note":
+        r#"- button "New note" [disabled=false] [focused=false] [focusable]:
   - text: New note
 - button "Share" [disabled] [description="Share"] [tooltip="Share"]
 "#

@@ -778,6 +778,7 @@ pub(crate) fn suggestions<'a, T: Display, Message: Clone + 'a>(
                 .role(icedwright_probe::role::ListOption)
                 .name(label)
                 .selected(ticked(index))
+                .disabled(false)
                 .component("iced_cube::combobox")
                 .into();
             row
@@ -828,12 +829,10 @@ pub(crate) fn annotate_field<'a, Message: 'a>(
         .role(role::ComboBox)
         .value(report.value)
         .expanded(report.open)
+        .disabled(!report.enabled)
         .component(kind);
     if !report.placeholder.is_empty() {
         annotated = annotated.placeholder(report.placeholder);
-    }
-    if !report.enabled {
-        annotated = annotated.disabled(true);
     }
     if report.invalid {
         annotated = annotated.invalid(true);

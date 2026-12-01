@@ -432,16 +432,13 @@ fn section<'a, Message: Clone + 'a>(
     };
     #[cfg(feature = "icedwright")]
     let header = {
-        let mut annotated = icedwright_probe::semantic(header)
+        icedwright_probe::semantic(header)
             .role(icedwright_probe::role::Button)
             .name(name.clone())
             .expanded(open)
             .controls(key.clone())
-            .component("iced_cube::accordion");
-        if !enabled {
-            annotated = annotated.disabled(true);
-        }
-        annotated
+            .disabled(!enabled)
+            .component("iced_cube::accordion")
     };
 
     let mut body = column![header].width(Length::Fill);

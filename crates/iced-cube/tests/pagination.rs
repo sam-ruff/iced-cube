@@ -159,15 +159,16 @@ fn pagination_reports_navigation_with_page_buttons() {
     assert_eq!(
         semantic::yaml(view(&state, Variant::Numbers)),
         "- navigation \"Pagination\":\n  - button \"Previous page\" [disabled]\n\
-         \x20 - button \"Page 1\" [current]:\n    - text: 1\n\
-         \x20 - button \"Page 2\":\n    - text: 2\n\
-         \x20 - button \"Page 3\":\n    - text: 3\n\
-         \x20 - button \"Next page\"\n"
+         \x20 - button \"Page 1\" [disabled=false] [focused=false] [current] [focusable]:\n    - text: 1\n\
+         \x20 - button \"Page 2\" [disabled=false] [focused=false] [focusable]:\n    - text: 2\n\
+         \x20 - button \"Page 3\" [disabled=false] [focused=false] [focusable]:\n    - text: 3\n\
+         \x20 - button \"Next page\" [disabled=false] [focused=false] [focusable]\n"
     );
     assert_eq!(
         semantic::yaml(view(&state, Variant::Compact)),
         "- navigation \"Pagination\":\n  - button \"First page\" [disabled]\n\
          \x20 - button \"Previous page\" [disabled]\n  - text: Page 1 of 3\n\
-         \x20 - button \"Next page\"\n  - button \"Last page\"\n"
+         \x20 - button \"Next page\" [disabled=false] [focused=false] [focusable]\n\
+         \x20 - button \"Last page\" [disabled=false] [focused=false] [focusable]\n"
     );
 }

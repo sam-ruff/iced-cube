@@ -68,7 +68,7 @@ fn toggles_report_whether_they_are_pressed() {
     .into();
     assert_eq!(
         semantic::yaml(element),
-        r#"- togglebutton "Grid" [pressed] [focused=false] [focusable]:
+        r#"- togglebutton "Grid" [disabled=false] [pressed] [focused=false] [focusable]:
   - text: Grid
 - togglebutton "List" [disabled] [pressed=false]:
   - text: List

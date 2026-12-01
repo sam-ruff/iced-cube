@@ -14,16 +14,22 @@
 //!
 //! # Keyboard
 //!
-//! A press inside the sidebar gives it keyboard focus, and an open drawer
-//! always has it. While focused the sidebar resolves its own [`Keymap`] of
-//! [`Action`]s and captures the keys it uses; see [`default_keymap`]. Only
-//! [`Action::ToggleRail`] is meant to work app-wide: route key presses from
-//! [`keys::subscription`] through [`State::shortcut`] for that.
+//! Every enabled item, and every collapsible group's heading, takes
+//! keyboard focus from iced's focus operations, so Tab reaches each in
+//! turn alongside other controls. The focused row is ringed and Enter or
+//! Space activates it. A press inside the sidebar also gives it keyboard
+//! focus, and an open drawer always has it. While focused the sidebar
+//! resolves its own [`Keymap`] of [`Action`]s and captures the keys it
+//! uses; see [`default_keymap`]. Focus follows the arrow keys, so Tab
+//! carries on from the highlighted row. Only [`Action::ToggleRail`] is
+//! meant to work app-wide: route key presses from [`keys::subscription`]
+//! through [`State::shortcut`] for that.
 
 use std::rc::Rc;
 
 use iced::Event as Input;
 use iced::advanced::layout::{self, Layout};
+use iced::advanced::widget::operation::Focusable;
 use iced::advanced::widget::{Operation, Tree, Widget, tree};
 use iced::advanced::{Clipboard, Shell, overlay, renderer};
 use iced::keyboard::{self, key::Named};
@@ -33,6 +39,7 @@ use iced::{
     Size, Theme, Vector, mouse, touch,
 };
 
+use crate::focus;
 use crate::icon::{Glyph, themed};
 use crate::keys::{self, Chord, Keymap};
 use crate::overlay::menu::{self, Parts, RowStatus};
@@ -185,6 +192,12 @@ pub enum Event<Id> {
     Narrow(bool),
     /// The sidebar gained or lost keyboard focus.
     Focus(bool),
+    /// Keyboard focus moved onto a row, as Tab moves it: the sidebar takes
+    /// focus and highlights the row. The sidebar sends this itself.
+    FocusRow(Row<Id>),
+    /// Keyboard focus left a row. The sidebar gives up focus unless it
+    /// already moved to another row. The sidebar sends this itself.
+    BlurRow(Row<Id>),
 }
 
 /// What an event did that the app should act on.
@@ -376,7 +389,8 @@ impl<Id: Copy + PartialEq> State<Id> {
             | Event::Last
             | Event::ActivateHighlighted
             | Event::Expand
-            | Event::Collapse => self.keyboard = true,
+            | Event::Collapse
+            | Event::FocusRow(_) => self.keyboard = true,
             Event::Activate(_)
             | Event::ToggleGroup(_)
             | Event::ToggleItem(_)
@@ -422,6 +436,16 @@ impl<Id: Copy + PartialEq> State<Id> {
                 self.focused = focused;
                 if focused && self.highlighted.is_none() {
                     self.highlight_active();
+                }
+            }
+            Event::FocusRow(row) if self.rows().contains(&row) => {
+                self.focused = true;
+                self.highlighted = Some(row);
+            }
+            Event::FocusRow(_) => {}
+            Event::BlurRow(row) => {
+                if self.highlighted == Some(row) {
+                    self.focused = false;
                 }
             }
         }
@@ -1193,25 +1217,23 @@ where
         })
     ]
     .align_y(Alignment::Center);
+    let toggle = on_event.map(|on_event| on_event(Event::ToggleGroup(index)));
     let heading = menu::inset(
         button(heading)
             .padding(menu::ROW_PADDING)
             .width(Length::Fill)
-            .on_press_maybe(on_event.map(|on_event| on_event(Event::ToggleGroup(index))))
+            .on_press_maybe(toggle.clone())
             .style(move |theme, status| item_style(&Tokens::of(theme), false, highlighted, status)),
     );
+    let heading = stop(heading, state, Row::Group(index), toggle, on_event);
     #[cfg(feature = "icedwright")]
-    let heading = {
-        let mut annotated = icedwright_probe::semantic(heading)
-            .role(icedwright_probe::role::Button)
-            .name(group.label.as_str())
-            .expanded(state.is_group_open(index))
-            .component("iced_cube::sidebar");
-        if on_event.is_none() {
-            annotated = annotated.disabled(true);
-        }
-        annotated.into()
-    };
+    let heading = icedwright_probe::semantic(heading)
+        .role(icedwright_probe::role::Button)
+        .name(group.label.as_str())
+        .expanded(state.is_group_open(index))
+        .disabled(on_event.is_none())
+        .component("iced_cube::sidebar")
+        .into();
     heading
 }
 
@@ -1305,11 +1327,12 @@ where
         button(content)
             .padding(menu::ROW_PADDING)
             .width(Length::Fill)
-            .on_press_maybe(message)
+            .on_press_maybe(message.clone())
             .style(move |theme, status| {
                 item_style(&Tokens::of(theme), active, highlighted, status)
             }),
     );
+    let row = stop(row, state, Row::Item(item.id), message, on_event);
     #[cfg(feature = "icedwright")]
     let row = link(row, item.label.as_str(), active, enabled);
     row
@@ -1323,15 +1346,13 @@ fn link<'a, Message: 'a>(
     current: bool,
     enabled: bool,
 ) -> Element<'a, Message> {
-    let mut annotated = icedwright_probe::semantic(element)
+    icedwright_probe::semantic(element)
         .role(icedwright_probe::role::Link)
         .name(name)
         .current(current)
-        .component("iced_cube::sidebar");
-    if !enabled {
-        annotated = annotated.disabled(true);
-    }
-    annotated.into()
+        .disabled(!enabled)
+        .component("iced_cube::sidebar")
+        .into()
 }
 
 fn rail_item<'a, Id, Message>(
@@ -1373,11 +1394,12 @@ where
         .width(RAIL_BUTTON)
         .height(RAIL_BUTTON)
         .padding(0)
-        .on_press_maybe(message)
+        .on_press_maybe(message.clone())
         .style(move |theme, status| item_style(&Tokens::of(theme), active, highlighted, status));
     let element: Element<'a, Message> = tooltip(square, item.label.as_str())
         .position(Position::Right)
         .into();
+    let element = stop(element, state, Row::Item(item.id), message, on_event);
     #[cfg(feature = "icedwright")]
     let element = link(element, item.label.as_str(), active, enabled);
     element
@@ -1743,6 +1765,237 @@ where
     }
 }
 
+/// Makes a row a Tab stop while it can be activated.
+fn stop<'a, Id, Message>(
+    content: Element<'a, Message>,
+    state: &State<Id>,
+    row: Row<Id>,
+    on_activate: Option<Message>,
+    on_event: Option<&(dyn Fn(Event<Id>) -> Message + 'a)>,
+) -> Element<'a, Message>
+where
+    Id: Copy + PartialEq,
+    Message: Clone + 'a,
+{
+    let (Some(on_activate), Some(on_event)) = (on_activate, on_event) else {
+        return content;
+    };
+    Element::new(Stop {
+        content,
+        highlighted: state.shows_highlight() && state.highlighted == Some(row),
+        on_focus: on_event(Event::FocusRow(row)),
+        on_blur: on_event(Event::BlurRow(row)),
+        on_activate,
+    })
+}
+
+/// A row that iced's focus operations visit. Focus arriving or leaving is
+/// sent to the app as [`Event::FocusRow`] and [`Event::BlurRow`], and focus
+/// follows the keyboard highlight, so Tab carries on from wherever the
+/// arrow keys left it. The highlight draws the ring.
+struct Stop<'a, Message> {
+    content: Element<'a, Message>,
+    highlighted: bool,
+    on_focus: Message,
+    on_blur: Message,
+    on_activate: Message,
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+struct StopState {
+    focus: focus::State,
+    /// Focus an operation gave or took, not yet sent: `true` when gained.
+    pending: Option<bool>,
+    /// Whether the row was highlighted when last seen.
+    highlighted: bool,
+}
+
+impl Focusable for StopState {
+    fn is_focused(&self) -> bool {
+        self.focus.is_focused()
+    }
+
+    fn focus(&mut self) {
+        if !self.focus.is_focused() {
+            self.pending = Some(true);
+        }
+        self.focus.focus();
+    }
+
+    fn unfocus(&mut self) {
+        if self.focus.is_focused() {
+            self.pending = Some(false);
+        }
+        self.focus.unfocus();
+    }
+}
+
+impl<Message: Clone> Widget<Message, Theme, Renderer> for Stop<'_, Message> {
+    fn size(&self) -> Size<Length> {
+        self.content.as_widget().size()
+    }
+
+    fn size_hint(&self) -> Size<Length> {
+        self.content.as_widget().size_hint()
+    }
+
+    fn tag(&self) -> tree::Tag {
+        tree::Tag::of::<StopState>()
+    }
+
+    fn state(&self) -> tree::State {
+        tree::State::new(StopState::default())
+    }
+
+    fn children(&self) -> Vec<Tree> {
+        vec![Tree::new(&self.content)]
+    }
+
+    fn diff(&self, tree: &mut Tree) {
+        tree.diff_children(std::slice::from_ref(&self.content));
+    }
+
+    fn layout(
+        &mut self,
+        tree: &mut Tree,
+        renderer: &Renderer,
+        limits: &layout::Limits,
+    ) -> layout::Node {
+        self.content
+            .as_widget_mut()
+            .layout(&mut tree.children[0], renderer, limits)
+    }
+
+    fn draw(
+        &self,
+        tree: &Tree,
+        renderer: &mut Renderer,
+        theme: &Theme,
+        style: &renderer::Style,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        viewport: &Rectangle,
+    ) {
+        self.content.as_widget().draw(
+            &tree.children[0],
+            renderer,
+            theme,
+            style,
+            layout,
+            cursor,
+            viewport,
+        );
+    }
+
+    fn operate(
+        &mut self,
+        tree: &mut Tree,
+        layout: Layout<'_>,
+        renderer: &Renderer,
+        operation: &mut dyn Operation,
+    ) {
+        let state = tree.state.downcast_mut::<StopState>();
+        focus::report(operation, None, layout.bounds(), state);
+        // Under icedwright the content nests under the focus report, so the
+        // recorder folds the focus into the row's annotation.
+        #[cfg(feature = "icedwright")]
+        {
+            let content = &mut self.content;
+            let child = &mut tree.children[0];
+            operation.traverse(&mut |operation| {
+                content
+                    .as_widget_mut()
+                    .operate(child, layout, renderer, operation);
+            });
+        }
+        #[cfg(not(feature = "icedwright"))]
+        self.content
+            .as_widget_mut()
+            .operate(&mut tree.children[0], layout, renderer, operation);
+    }
+
+    fn update(
+        &mut self,
+        tree: &mut Tree,
+        event: &Input,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        renderer: &Renderer,
+        clipboard: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Message>,
+        viewport: &Rectangle,
+    ) {
+        let state = tree.state.downcast_mut::<StopState>();
+        if let Some(gained) = state.pending.take() {
+            let message = if gained {
+                &self.on_focus
+            } else {
+                &self.on_blur
+            };
+            shell.publish(message.clone());
+            // The highlight seen here predates the message.
+            state.highlighted = self.highlighted;
+        } else if state.highlighted != self.highlighted {
+            state.highlighted = self.highlighted;
+            if self.highlighted {
+                state.focus.focus();
+            } else {
+                state.focus.unfocus();
+            }
+        }
+        let _ = state.focus.update(event);
+        if state.focus.is_focused() && !shell.is_event_captured() && focus::activates(event) {
+            shell.publish(self.on_activate.clone());
+            shell.capture_event();
+            return;
+        }
+        self.content.as_widget_mut().update(
+            &mut tree.children[0],
+            event,
+            layout,
+            cursor,
+            renderer,
+            clipboard,
+            shell,
+            viewport,
+        );
+    }
+
+    fn mouse_interaction(
+        &self,
+        tree: &Tree,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        viewport: &Rectangle,
+        renderer: &Renderer,
+    ) -> mouse::Interaction {
+        self.content.as_widget().mouse_interaction(
+            &tree.children[0],
+            layout,
+            cursor,
+            viewport,
+            renderer,
+        )
+    }
+
+    fn overlay<'b>(
+        &'b mut self,
+        tree: &'b mut Tree,
+        layout: Layout<'b>,
+        renderer: &Renderer,
+        viewport: &Rectangle,
+        translation: Vector,
+    ) -> Option<overlay::Element<'b, Message, Theme, Renderer>> {
+        self.content.as_widget_mut().overlay(
+            &mut tree.children[0],
+            layout,
+            renderer,
+            viewport,
+            translation,
+        )
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2040,6 +2293,35 @@ mod tests {
         let _ = closed.update(Event::ToggleItem(Projects));
         let _ = closed.update(Event::Focus(true));
         assert_eq!(closed.highlighted(), Some(Row::Item(Projects)));
+    }
+
+    #[test]
+    fn focus_on_a_row_highlights_and_rings_it() {
+        let mut state = state();
+        let _ = state.update(Event::FocusRow(Row::Item(Inbox)));
+        assert!(state.is_focused() && state.shows_highlight());
+        assert_eq!(state.highlighted(), Some(Row::Item(Inbox)));
+
+        let _ = state.update(Event::FocusRow(Row::Item(Archived)));
+        assert_eq!(
+            state.highlighted(),
+            Some(Row::Item(Inbox)),
+            "a row that is not showing is never highlighted"
+        );
+    }
+
+    #[test]
+    fn blur_gives_up_focus_only_from_the_highlighted_row() {
+        let mut state = state();
+        let _ = state.update(Event::FocusRow(Row::Item(Home)));
+        // Tab onwards: the next row hears first, then the one left behind.
+        let _ = state.update(Event::FocusRow(Row::Item(Inbox)));
+        let _ = state.update(Event::BlurRow(Row::Item(Home)));
+        assert!(state.is_focused());
+        assert_eq!(state.highlighted(), Some(Row::Item(Inbox)));
+
+        let _ = state.update(Event::BlurRow(Row::Item(Inbox)));
+        assert!(!state.is_focused() && !state.shows_highlight());
     }
 
     fn press(keymap: &Keymap<Action>, chord: &str) -> Option<Action> {

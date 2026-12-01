@@ -28,6 +28,11 @@ api:
     description: "Gives the x the widget id chip::remove_id(key), so tests can find and click it. Keys must be unique on screen."
   - name: "chip::style / chip::remove_style"
     description: "The chip and x styles for a variant, as pure functions of the theme tokens."
+keyboard:
+  - keys: "Tab, Shift + Tab"
+    action: "Moves keyboard focus to or from the x of a removable chip, wherever the app runs iced's focus_next and focus_previous."
+  - keys: "Enter, Space"
+    action: "Removes the chip whose x has focus."
 ---
 
 Chips show values someone has picked, such as the guests of a meeting or the labels on an issue, and let them take one back with the x. For a label that only reports a state, use a [badge](../badge/) instead; chips share its colours and its small size.

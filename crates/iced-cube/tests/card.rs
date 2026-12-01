@@ -140,7 +140,7 @@ fn a_card_reports_a_region_named_by_its_title() {
     assert_eq!(
         semantic::yaml(element),
         "- region \"Account\" [description=\"Your details\"]:\n  - text: Account\n  \
-         - text: Your details\n  - button \"Save\" [focused=false] [focusable]:\n    \
+         - text: Your details\n  - button \"Save\" [disabled=false] [focused=false] [focusable]:\n    \
          - text: Save\n"
     );
 }

@@ -744,6 +744,8 @@ fn card<'a, Message: Clone + 'a>(
     content = content.push(
         container(hit_slop(
             icon_button(crate::lucide!(X))
+                .label("Dismiss")
+                .tooltip(None)
                 .size(Size::Sm)
                 .on_press_maybe(emit(Event::Dismiss(id))),
             HIT_SLOP,

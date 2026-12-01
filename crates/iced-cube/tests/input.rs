@@ -313,10 +313,10 @@ fn inputs_report_value_placeholder_and_states() {
     .into();
     assert_eq!(
         semantic::yaml(element),
-        r#"- textbox "Your name" [focused=false] [focusable] [placeholder="Your name"] [prop:caret-clock="iced"]: Ada
-- button "Clear"
+        r#"- textbox "Your name" [disabled=false] [focused=false] [focusable] [placeholder="Your name"] [prop:caret-clock="iced"]: Ada
+- button "Clear" [disabled=false]
 - textbox "Search" [disabled] [focused=false] [invalid] [focusable] [placeholder="Search"] [prop:caret-clock="iced"]: ""
-- password "Password" [focused=false] [focusable] [placeholder="Password"] [prop:caret-clock="iced"]: ••••••
+- password "Password" [disabled=false] [focused=false] [focusable] [placeholder="Password"] [prop:caret-clock="iced"]: ••••••
 "#
     );
 }

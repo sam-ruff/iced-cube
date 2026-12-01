@@ -55,4 +55,6 @@ With `.content(...)`, the sidebar notices when its width falls below the breakpo
 
 ## Keyboard focus
 
-iced 0.14 has no general focus model, so the sidebar takes focus the way a text field does: a press inside it gives it focus, and a press outside or Escape takes it away. An open drawer always has focus. While focused, the sidebar resolves its own keymap and captures the keys it uses. Ctrl+B is meant to work anywhere, so route `keys::subscription` through `state.shortcut`, which only resolves that one action. Some browsers keep Ctrl+B for themselves, so the rail story also has a button.
+Every enabled item, and the heading of every collapsible group, is a stop for iced's `focus_next` and `focus_previous`, so Tab reaches each one in turn alongside the rest of the window. The focused row is ringed and Enter or Space activates it. Focus follows the arrow keys, so Tab carries on from the highlighted row. The rows tell the app through `Event::FocusRow` and `Event::BlurRow`, which `State::update` handles like the rest.
+
+iced 0.14 has no general focus model, so the sidebar as a whole takes focus the way a text field does: Tab onto a row or a press inside it gives it focus, and a press outside, Escape or Tab onwards takes it away. An open drawer always has focus. While focused, the sidebar resolves its own keymap and captures the keys it uses. Ctrl+B is meant to work anywhere, so route `keys::subscription` through `state.shortcut`, which only resolves that one action. Some browsers keep Ctrl+B for themselves, so the rail story also has a button.

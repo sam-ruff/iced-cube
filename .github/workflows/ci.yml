@@ -48,6 +48,9 @@ jobs:
           name: snapshots-failed
           path: target/snapshots-failed
           if-no-files-found: ignore
+      - name: Story semantics
+        # Every interactive part of every story reports its state, name and focus to icedwright.
+        run: cargo test --locked -p gallery --features icedwright --test semantics
       - name: Feature combinations
         run: scripts/check-features.sh --locked
       - name: Docs

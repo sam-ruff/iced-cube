@@ -135,9 +135,9 @@ fn a_trail_reports_navigation_with_links_and_the_current_crumb() {
     assert_eq!(
         semantic::yaml(element),
         "- navigation \"Breadcrumb\":\n  - list:\n\
-         \x20   - link \"Home\" [current=false]:\n      - text: Home\n      - text: Home\n\
-         \x20   - button \"Show path\"\n\
-         \x20   - link \"Pages\" [current=false]:\n      - text: Pages\n      - text: Pages\n\
-         \x20   - link \"Pricing\" [current]:\n      - text: Pricing\n"
+         \x20   - link \"Home\" [disabled=false] [focused=false] [current=false] [focusable]:\n      - text: Home\n      - text: Home\n\
+         \x20   - button \"Show path\" [disabled=false] [focused=false] [focusable]\n\
+         \x20   - link \"Pages\" [disabled=false] [focused=false] [current=false] [focusable]:\n      - text: Pages\n      - text: Pages\n\
+         \x20   - link \"Pricing\" [disabled=false] [current]:\n      - text: Pricing\n"
     );
 }

@@ -1412,9 +1412,7 @@ mod probe {
         if state.is_loading(id) {
             annotated = annotated.busy(true);
         }
-        if node.disabled || !enabled {
-            annotated = annotated.disabled(true);
-        }
+        annotated = annotated.disabled(node.disabled || !enabled);
         if state.is_expanded(id) {
             for child in state.children(id).iter().filter(|c| shown.contains(c)) {
                 annotated = annotated.owns(key(state, *child));
@@ -1528,15 +1526,13 @@ where
         };
         #[cfg(feature = "icedwright")]
         let expander = {
-            let mut annotated = icedwright_probe::semantic(expander)
+            icedwright_probe::semantic(expander)
                 .role(icedwright_probe::role::Button)
                 .name(if expanded { "Collapse" } else { "Expand" })
                 .expanded(expanded)
-                .component("iced_cube::tree");
-            if !enabled {
-                annotated = annotated.disabled(true);
-            }
-            annotated.into()
+                .disabled(!enabled)
+                .component("iced_cube::tree")
+                .into()
         };
         expander
     } else {

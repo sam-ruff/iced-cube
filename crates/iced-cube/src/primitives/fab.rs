@@ -28,6 +28,7 @@ use iced::widget::{self, button::Status, container, row, text};
 use iced::{Alignment, Background, Border, Color, Element, Length, Padding, Shadow, Vector};
 
 use crate::after_touch::after_touch;
+use crate::focus::{Ring, focusable};
 use crate::icon::{Glyph, opacity, themed};
 use crate::natural::natural;
 use crate::overlay::tooltip::{Position, tooltip};
@@ -157,22 +158,24 @@ impl<'a, Message: Clone + 'a> From<Fab<'a, Message>> for Element<'a, Message> {
         .width(width)
         .height(Length::Fixed(SIZE))
         .padding(padding)
-        .on_press_maybe(on_press)
+        .on_press_maybe(on_press.clone())
         .style(|theme, status| style(&Tokens::of(theme), status));
+        let on_activate = on_press
+            .map(|message| Box::new(move || message.clone()) as Box<dyn Fn() -> Message + 'a>);
+        let mut button = focusable(after_touch(button), on_activate, Ring::around(RADIUS));
+        button.id = id.clone();
 
         let mut element: Element<'a, Message> = match id {
-            Some(id) => container(after_touch(button)).id(id).into(),
-            None => after_touch(button),
+            Some(id) => container(button).id(id).into(),
+            None => button.into(),
         };
         #[cfg(feature = "icedwright")]
         {
             use icedwright_probe::{role, semantic};
             let mut annotated = semantic(element)
                 .role(role::Button)
+                .disabled(!enabled)
                 .component("iced_cube::fab");
-            if !enabled {
-                annotated = annotated.disabled(true);
-            }
             match (&name, &hint) {
                 (Some(name), _) => annotated = annotated.name(name.clone()),
                 (None, Some(hint)) => {

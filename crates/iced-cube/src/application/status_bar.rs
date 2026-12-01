@@ -63,10 +63,11 @@ use iced::{Alignment, Background, Element, Length, Padding, Subscription, Theme,
 use crate::feedback::badge::{self};
 use crate::feedback::progress::{self, progress as progress_bar};
 use crate::feedback::spinner::{self, advance, spinner as spinning};
+use crate::focus::{Ring, focusable_message};
 use crate::icon::{Glyph, opacity, themed};
 use crate::overlay::tooltip::{Position, tooltip};
 use crate::primitives::button::{self, Variant};
-use crate::theme::{Tokens, space as gap, text_size};
+use crate::theme::{Tokens, radius, space as gap, text_size};
 
 /// How many updates a producer can send before it has to wait.
 pub const CHANNEL_CAPACITY: usize = 32;
@@ -557,22 +558,21 @@ where
         }));
     }
     content = content.push(muted_text(item.label.clone()));
-    let button: Element<'a, Message> = widget::button(content)
+    let message = on_event.map(|on_event| on_event(Event::Press(item.id.clone())));
+    let button = widget::button(content)
         .padding(Padding::from([2.0, 6.0]))
         .style(|theme, status| button::style(&Tokens::of(theme), Variant::Ghost, status))
-        .on_press_maybe(on_event.map(|on_event| on_event(Event::Press(item.id.clone()))))
-        .into();
+        .on_press_maybe(message.clone());
+    let button: Element<'a, Message> =
+        focusable_message(button, message, Ring::around(radius::MD)).into();
     #[cfg(feature = "icedwright")]
     let button = {
-        let annotated = icedwright_probe::semantic(button)
+        icedwright_probe::semantic(button)
             .role(icedwright_probe::role::Button)
             .name(item.label.clone())
-            .component("iced_cube::status_bar");
-        if enabled {
-            annotated.into()
-        } else {
-            annotated.disabled(true).into()
-        }
+            .disabled(!enabled)
+            .component("iced_cube::status_bar")
+            .into()
     };
     button
 }

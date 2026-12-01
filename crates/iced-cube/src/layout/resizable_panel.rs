@@ -1362,6 +1362,7 @@ impl<Message> Widget<Message, Theme, Renderer> for ResizablePanel<'_, Message> {
                         icedwright_probe::Annotation::new()
                             .role(icedwright_probe::role::Splitter)
                             .range(f64::from(share), 0.0..=100.0)
+                            .disabled(false)
                             .component("iced_cube::resizable_panel")
                     });
                 }

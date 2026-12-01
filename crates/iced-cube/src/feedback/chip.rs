@@ -34,6 +34,7 @@ use iced::{Alignment, Background, Border, Element, Length, Padding, Shadow};
 
 pub use crate::feedback::badge::Variant;
 use crate::feedback::badge::{self, colours};
+use crate::focus::{Ring, focusable_message};
 use crate::icon::{Glyph, themed};
 use crate::natural::natural;
 use crate::theme::{Tokens, fade, radius, text_size};
@@ -235,8 +236,9 @@ impl<'a, Message: Clone + 'a> From<Chip<'a, Message>> for Element<'a, Message> {
         if let Some(message) = on_remove {
             let remove = button(themed(crate::lucide!(X), metrics.remove, 1.0, foreground))
                 .padding(REMOVE_PADDING)
-                .on_press(message)
+                .on_press(message.clone())
                 .style(move |theme, status| remove_style(&Tokens::of(theme), variant, status));
+            let remove = focusable_message(remove, Some(message), Ring::around(radius::FULL));
             let mut remove = container(remove);
             if let Some(key) = &key {
                 remove = remove.id(remove_id(key));
@@ -245,6 +247,7 @@ impl<'a, Message: Clone + 'a> From<Chip<'a, Message>> for Element<'a, Message> {
             let remove = icedwright_probe::semantic(remove)
                 .role(icedwright_probe::role::Button)
                 .name(format!("Remove {name}"))
+                .disabled(false)
                 .component("iced_cube::chip");
             content = content.push(remove);
         }

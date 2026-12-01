@@ -2204,6 +2204,7 @@ where
                     .role(icedwright_probe::role::Row)
                     .name(name.clone())
                     .expanded(self.state.is_expanded(name))
+                    .disabled(self.on_event.is_none())
                     .component("iced_cube::property_grid")
                     .into();
                 row
@@ -2221,10 +2222,8 @@ where
                             .role(icedwright_probe::role::Row)
                             .name(property.name.clone())
                             .click_clock(icedwright_probe::ClickClock::Probe)
+                            .disabled(property.disabled || self.on_event.is_none())
                             .component("iced_cube::property_grid");
-                        if property.disabled || self.on_event.is_none() {
-                            annotated = annotated.disabled(true);
-                        }
                         if property.is_modified() {
                             annotated = annotated.prop("modified", "true");
                         }
@@ -2364,6 +2363,7 @@ where
                 let button = icedwright_probe::semantic(button)
                     .role(icedwright_probe::role::Button)
                     .name("Reset to default")
+                    .disabled(false)
                     .component("iced_cube::property_grid");
                 tooltip(button, "Reset to default").into()
             }

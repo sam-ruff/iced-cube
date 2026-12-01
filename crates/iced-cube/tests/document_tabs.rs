@@ -737,13 +737,13 @@ fn document_tabs_report_tabs_with_unsaved_and_close_buttons() {
     assert_eq!(
         written,
         [
-            "- tab \"alpha.rs\" [selected] [prop:click-clock=\"probe\"] [prop:unsaved=\"false\"]:\n\
-             \x20 - text [hidden]: alpha.rs\n  - button \"Close alpha.rs\" [hidden]\n\
-             \x20 - text: alpha.rs\n  - button \"Close alpha.rs\"\n",
-            "- tab \"beta.rs\" [selected=false] [prop:click-clock=\"probe\"] [prop:unsaved=\"true\"]:\n\
-             \x20 - text [hidden]: beta.rs\n  - text: beta.rs\n  - button \"Close beta.rs\"\n",
-            "- tab \"gamma.rs\" [selected=false] [prop:click-clock=\"probe\"] [prop:unsaved=\"false\"]:\n\
-             \x20 - text [hidden]: gamma.rs\n  - text: gamma.rs\n  - button \"Close gamma.rs\"\n",
+            "- tab \"alpha.rs\" [disabled=false] [selected] [prop:click-clock=\"probe\"] [prop:unsaved=\"false\"]:\n\
+             \x20 - text [hidden]: alpha.rs\n  - button \"Close alpha.rs\" [disabled=false] [hidden]\n\
+             \x20 - text: alpha.rs\n  - button \"Close alpha.rs\" [disabled=false]\n",
+            "- tab \"beta.rs\" [disabled=false] [selected=false] [prop:click-clock=\"probe\"] [prop:unsaved=\"true\"]:\n\
+             \x20 - text [hidden]: beta.rs\n  - text: beta.rs\n  - button \"Close beta.rs\" [disabled=false]\n",
+            "- tab \"gamma.rs\" [disabled=false] [selected=false] [prop:click-clock=\"probe\"] [prop:unsaved=\"false\"]:\n\
+             \x20 - text [hidden]: gamma.rs\n  - text: gamma.rs\n  - button \"Close gamma.rs\" [disabled=false]\n",
         ]
     );
     assert!(

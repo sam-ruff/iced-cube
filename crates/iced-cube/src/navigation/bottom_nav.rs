@@ -33,6 +33,7 @@ use std::fmt;
 use iced::widget::{column, container, row, space, text};
 use iced::{Alignment, Background, Border, Color, Element, Length, Padding, Theme};
 
+use crate::focus::{Ring, focusable_message};
 use crate::icon::{Glyph, opacity, themed};
 use crate::keys::{self, Chord, Keymap};
 use crate::primitives::tappable::{self, Status, tappable};
@@ -214,21 +215,20 @@ fn slot<'a, Id, Message: Clone + 'a>(
         .width(Length::FillPortion(1))
         .height(Length::Fill)
         .style(|theme, status| slot_style(&Tokens::of(theme), status));
-    if let Some(message) = message {
+    if let Some(message) = message.clone() {
         slot = slot.on_tap(message);
     }
-    let slot: Element<'a, Message> = slot.into();
+    let slot: Element<'a, Message> =
+        focusable_message(slot, message, Ring::around(radius::MD)).into();
     #[cfg(feature = "icedwright")]
     let slot = {
-        let mut annotated = icedwright_probe::semantic(slot)
+        icedwright_probe::semantic(slot)
             .role(icedwright_probe::role::Link)
             .name(name)
             .current(on)
-            .component("iced_cube::bottom_nav");
-        if !enabled {
-            annotated = annotated.disabled(true);
-        }
-        annotated.into()
+            .disabled(!enabled)
+            .component("iced_cube::bottom_nav")
+            .into()
     };
     slot
 }

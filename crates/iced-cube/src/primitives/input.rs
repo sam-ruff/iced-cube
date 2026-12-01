@@ -431,12 +431,10 @@ pub(crate) fn annotate<'a, Message: 'a>(
         // iced's text input blinks its caret on the real clock.
         annotated = annotated
             .component(kind)
-            .caret_clock(icedwright_probe::CaretClock::Iced);
+            .caret_clock(icedwright_probe::CaretClock::Iced)
+            .disabled(!field.enabled);
         if !field.placeholder.is_empty() {
             annotated = annotated.placeholder(field.placeholder.clone());
-        }
-        if !field.enabled {
-            annotated = annotated.disabled(true);
         }
         if field.invalid {
             annotated = annotated.invalid(true);
@@ -474,6 +472,7 @@ fn clear_button<'a, Message: Clone + 'a>(
     let button: Element<'a, Message> = icedwright_probe::semantic(button)
         .role(icedwright_probe::role::Button)
         .name("Clear")
+        .disabled(false)
         .component("iced_cube::input")
         .into();
     container(button)

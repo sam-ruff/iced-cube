@@ -927,6 +927,7 @@ where
             .placeholder(placeholder.clone())
             .value(state.query.as_str())
             .expanded(true)
+            .disabled(on_event.is_none())
             .controls(key)
             .component("iced_cube::command")
             .into();
@@ -1058,16 +1059,13 @@ fn list<'a, Id, Message: Clone + 'a>(
         let row = menu::item(parts, status, item.destructive, messages);
         #[cfg(feature = "icedwright")]
         let row = {
-            let annotated = icedwright_probe::semantic(row)
+            icedwright_probe::semantic(row)
                 .role(icedwright_probe::role::ListOption)
                 .name(item.label.as_str())
                 .selected(status == RowStatus::Highlighted)
-                .component("iced_cube::command");
-            if enabled {
-                annotated.into()
-            } else {
-                annotated.disabled(true).into()
-            }
+                .disabled(!enabled)
+                .component("iced_cube::command")
+                .into()
         };
         children.push(row);
     }

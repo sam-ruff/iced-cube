@@ -36,6 +36,11 @@ api:
     description: "The default shortcuts as a Keymap<Action>. Bind, unbind or clear chords to change them."
   - name: "action.target(len)"
     description: "The index of the crumb a resolved Action (Parent or Root) goes to in a trail of len, or None at the top."
+keyboard:
+  - keys: "Tab, Shift + Tab"
+    action: "Moves keyboard focus to or from each link and the ellipsis, wherever the app runs iced's focus_next and focus_previous."
+  - keys: "Enter, Space"
+    action: "Follows the focused link or expands the trail."
 ---
 
 The app holds the path and builds the trail from it on every view, giving each level above the current one a message that opens it. The breadcrumb only draws the trail, so the levels can be folders, settings sections or records.

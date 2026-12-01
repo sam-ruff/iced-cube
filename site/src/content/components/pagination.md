@@ -40,6 +40,11 @@ api:
     description: "The default shortcuts as a Keymap<Action>. Bind, unbind or clear chords to change them."
   - name: "action.event(&state)"
     description: "Turns a resolved Action (Next, Previous, First or Last) into the Event to pass to state.update, or None at that end already."
+keyboard:
+  - keys: "Tab, Shift + Tab"
+    action: "Moves keyboard focus to or from each enabled page and arrow button, wherever the app runs iced's focus_next and focus_previous."
+  - keys: "Enter, Space"
+    action: "Presses the focused button."
 ---
 
 The app owns a `pagination::State` and routes events into it, then shows the slice of its list that `state.range(items, per_page)` returns. The control only moves the page, so the list can be anything from table rows to search results.

@@ -1971,6 +1971,7 @@ where
                     u32::try_from(state.filtered_len()).unwrap_or(u32::MAX),
                 )
                 .click_clock(icedwright_probe::ClickClock::Probe)
+                .disabled(self.on_event.is_none())
                 .component("iced_cube::data_table");
             if let Some(selected) = selected {
                 annotated = annotated.selected(selected);

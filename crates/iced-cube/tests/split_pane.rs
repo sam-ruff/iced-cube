@@ -96,7 +96,7 @@ fn the_handle_reports_a_splitter_with_its_position() {
     let state = State::new(0.25);
     assert_eq!(
         semantic::yaml(view(&state, Axis::Horizontal)),
-        "- separator [focused=false] [focusable] [value=25] [min=0] [max=100]\n\
+        "- separator [disabled=false] [focused=false] [focusable] [value=25] [min=0] [max=100]\n\
          - text: Editor\n- text: Preview\n"
     );
 }
