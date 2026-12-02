@@ -215,11 +215,54 @@ fn a_header_action_is_pressed_and_sits_between_the_title_and_the_close_button()
     );
     assert!(
         (action.center_y() - title.center_y()).abs() < 1.0,
-        "the action is centred on the title's line"
+        "the action is centred on the title's line: {action:?} {title:?}"
+    );
+    assert!(
+        (close.center_y() - action.center_y()).abs() < 1.0,
+        "the close button and the action share a centre: {close:?} {action:?}"
     );
 
     ui.click(widget::Id::new(EXPAND))?;
     assert_eq!(messages(ui), vec![Message::Expand]);
+
+    let mut ui = simulator(with_header_action(true, true));
+    ui.click(CLOSE_BUTTON_ID)?;
+    assert_eq!(messages(ui), vec![Message::Dismiss]);
+    Ok(())
+}
+
+#[test]
+fn with_a_header_action_a_long_title_wraps_and_the_controls_stay_on_its_first_line()
+-> Result<(), iced_test::Error> {
+    let long = "A title long enough to wrap onto a second line beside the controls";
+    let expand = iced_cube::icon_button::icon_button(iced_cube::lucide!(Maximize2))
+        .label("Expand")
+        .id(widget::Id::new(EXPAND))
+        .on_press(Message::Expand);
+    let view: Element<'static, Message> = dialog(base())
+        .open(true)
+        .title(long)
+        .size(dialog::Size::Sm)
+        .header_action(expand)
+        .on_dismiss(Message::Dismiss)
+        .into();
+    let mut ui = simulator(view);
+    let title = ui.find(long)?.bounds();
+    let action = ui.find(widget::Id::new(EXPAND))?.bounds();
+    let close = ui.find(CLOSE_BUTTON_ID)?.bounds();
+    assert!(title.height > action.height, "the title wraps: {title:?}");
+    assert!(
+        title.x + title.width <= action.x,
+        "the title stays clear of the controls"
+    );
+    assert!(
+        (close.center_y() - action.center_y()).abs() < 1.0,
+        "the controls share a centre"
+    );
+    assert!(
+        action.center_y() < title.center_y(),
+        "the controls sit on the first line, above the title's middle"
+    );
     Ok(())
 }
 

@@ -542,29 +542,38 @@ fn surface<'a, Message: Clone + 'a>(
     let mut header = column![].spacing(space::XS);
     let title: Option<Element<'a, Message>> =
         title.map(|title| heading(title, text_size::LG).into());
-    match (title, action) {
-        (Some(title), Some(action)) => {
-            header = header.push(
-                row![container(title).width(Length::Fill), action]
-                    .spacing(space::SM)
-                    .align_y(Alignment::Center),
-            );
+    // With a header action, the close button joins it on the title's line,
+    // so the two line up. Without one, it stays in the corner.
+    let (in_row, in_corner) = match action {
+        Some(_) => (close, None),
+        None => (None, close),
+    };
+    match action {
+        Some(action) => {
+            let mut controls = row![action].spacing(space::XS).align_y(Alignment::Center);
+            if let Some(on_press) = in_row {
+                controls = controls.push(close_button(on_press));
+            }
+            header = header.push(Element::new(TitleLine {
+                title,
+                controls: controls.into(),
+                line: text::LineHeight::default()
+                    .to_absolute(text_size::LG.into())
+                    .0,
+                spacing: space::SM,
+            }));
         }
-        (Some(title), None) => header = header.push(title),
-        (None, Some(action)) => {
-            header = header.push(
-                container(action)
-                    .width(Length::Fill)
-                    .align_x(Alignment::End),
-            );
+        None => {
+            if let Some(title) = title {
+                header = header.push(title);
+            }
         }
-        (None, None) => {}
     }
     if let Some(description) = description {
         header = header.push(supporting(description));
     }
-    // Keeps long titles clear of the close button.
-    if close.is_some() {
+    // Keeps long titles clear of the close button in the corner.
+    if in_corner.is_some() {
         header = header.padding(Padding::ZERO.right(space::XL));
     }
 
@@ -589,19 +598,12 @@ fn surface<'a, Message: Clone + 'a>(
     });
 
     let mut layers = stack![container(content).padding(space::XL)];
-    if let Some(on_press) = close {
+    if let Some(on_press) = in_corner {
         layers = layers.push(
-            container(
-                icon_button(crate::lucide!(X))
-                    .label("Close")
-                    .tooltip(None)
-                    .size(ButtonSize::Sm)
-                    .id(CLOSE_BUTTON_ID)
-                    .on_press_maybe(on_press),
-            )
-            .padding(space::MD)
-            .width(Length::Fill)
-            .align_x(Alignment::End),
+            container(close_button(on_press))
+                .padding(space::MD)
+                .width(Length::Fill)
+                .align_x(Alignment::End),
         );
     }
 
@@ -612,6 +614,220 @@ fn surface<'a, Message: Clone + 'a>(
         .max_height(max.height)
         .style(|theme| surface_style(&Tokens::of(theme)))
         .into()
+}
+
+fn close_button<'a, Message: Clone + 'a>(on_press: Option<Message>) -> Element<'a, Message> {
+    icon_button(crate::lucide!(X))
+        .label("Close")
+        .tooltip(None)
+        .size(ButtonSize::Sm)
+        .id(CLOSE_BUTTON_ID)
+        .on_press_maybe(on_press)
+        .into()
+}
+
+/// Where a [`TitleLine`] puts its title and its controls, both centred on
+/// the title's first line, with `spacing` between them across a `width`.
+fn title_line(width: f32, line: f32, controls: Bounds, spacing: f32) -> (Point, Point, f32) {
+    let centre = line.max(controls.height) / 2.0;
+    let title = Point::new(0.0, centre - line / 2.0);
+    let controls_at = Point::new(
+        (width - controls.width).max(0.0),
+        centre - controls.height / 2.0,
+    );
+    let title_width = (controls_at.x - spacing).max(0.0);
+    (title, controls_at, title_width)
+}
+
+/// A header row: the title on the left, wrapping in the width the controls
+/// leave, and the controls on the right, centred on the title's first line
+/// however many lines the title takes.
+struct TitleLine<'a, Message> {
+    title: Option<Element<'a, Message>>,
+    controls: Element<'a, Message>,
+    /// The height of one line of the title.
+    line: f32,
+    spacing: f32,
+}
+
+impl<'a, Message> TitleLine<'a, Message> {
+    fn children(&self) -> impl Iterator<Item = &Element<'a, Message>> {
+        self.title.iter().chain(std::iter::once(&self.controls))
+    }
+
+    fn children_mut(&mut self) -> Vec<&mut Element<'a, Message>> {
+        self.title
+            .iter_mut()
+            .chain(std::iter::once(&mut self.controls))
+            .collect()
+    }
+}
+
+impl<Message> Widget<Message, Theme, Renderer> for TitleLine<'_, Message> {
+    fn size(&self) -> Bounds<Length> {
+        Bounds::new(Length::Fill, Length::Shrink)
+    }
+
+    fn children(&self) -> Vec<Tree> {
+        TitleLine::children(self).map(Tree::new).collect()
+    }
+
+    fn diff(&self, tree: &mut Tree) {
+        let children: Vec<&dyn Widget<Message, Theme, Renderer>> = TitleLine::children(self)
+            .map(|child| child.as_widget())
+            .collect();
+        tree.diff_children(&children);
+    }
+
+    fn layout(
+        &mut self,
+        tree: &mut Tree,
+        renderer: &Renderer,
+        limits: &layout::Limits,
+    ) -> layout::Node {
+        let max = limits.max();
+        let has_title = self.title.is_some();
+        let (title_tree, controls_tree) = match tree.children.as_mut_slice() {
+            [title, controls] if has_title => (Some(title), controls),
+            [controls] if !has_title => (None, controls),
+            _ => return layout::Node::new(Bounds::ZERO),
+        };
+        let controls = self.controls.as_widget_mut().layout(
+            controls_tree,
+            renderer,
+            &layout::Limits::new(Bounds::ZERO, max),
+        );
+        let (title_at, controls_at, title_width) =
+            title_line(max.width, self.line, controls.size(), self.spacing);
+        let controls = controls.move_to(controls_at);
+        let mut bottom = controls_at.y + controls.size().height;
+
+        let mut nodes = Vec::with_capacity(2);
+        if let (Some(title), Some(title_tree)) = (self.title.as_mut(), title_tree) {
+            let title = title
+                .as_widget_mut()
+                .layout(
+                    title_tree,
+                    renderer,
+                    &layout::Limits::new(Bounds::ZERO, Bounds::new(title_width, max.height)),
+                )
+                .move_to(title_at);
+            bottom = bottom.max(title_at.y + title.size().height);
+            nodes.push(title);
+        }
+        nodes.push(controls);
+        layout::Node::with_children(
+            limits.resolve(Length::Fill, Length::Shrink, Bounds::new(max.width, bottom)),
+            nodes,
+        )
+    }
+
+    fn draw(
+        &self,
+        tree: &Tree,
+        renderer: &mut Renderer,
+        theme: &Theme,
+        style: &renderer::Style,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        viewport: &Rectangle,
+    ) {
+        for ((child, tree), layout) in TitleLine::children(self)
+            .zip(&tree.children)
+            .zip(layout.children())
+        {
+            child
+                .as_widget()
+                .draw(tree, renderer, theme, style, layout, cursor, viewport);
+        }
+    }
+
+    fn operate(
+        &mut self,
+        tree: &mut Tree,
+        layout: Layout<'_>,
+        renderer: &Renderer,
+        operation: &mut dyn Operation,
+    ) {
+        operation.container(None, layout.bounds());
+        operation.traverse(&mut |operation| {
+            for ((child, tree), layout) in self
+                .children_mut()
+                .into_iter()
+                .zip(&mut tree.children)
+                .zip(layout.children())
+            {
+                child
+                    .as_widget_mut()
+                    .operate(tree, layout, renderer, operation);
+            }
+        });
+    }
+
+    fn update(
+        &mut self,
+        tree: &mut Tree,
+        event: &Event,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        renderer: &Renderer,
+        clipboard: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Message>,
+        viewport: &Rectangle,
+    ) {
+        for ((child, tree), layout) in self
+            .children_mut()
+            .into_iter()
+            .zip(&mut tree.children)
+            .zip(layout.children())
+        {
+            child.as_widget_mut().update(
+                tree, event, layout, cursor, renderer, clipboard, shell, viewport,
+            );
+        }
+    }
+
+    fn mouse_interaction(
+        &self,
+        tree: &Tree,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        viewport: &Rectangle,
+        renderer: &Renderer,
+    ) -> mouse::Interaction {
+        TitleLine::children(self)
+            .zip(&tree.children)
+            .zip(layout.children())
+            .map(|((child, tree), layout)| {
+                child
+                    .as_widget()
+                    .mouse_interaction(tree, layout, cursor, viewport, renderer)
+            })
+            .max()
+            .unwrap_or_default()
+    }
+
+    fn overlay<'b>(
+        &'b mut self,
+        tree: &'b mut Tree,
+        layout: Layout<'b>,
+        renderer: &Renderer,
+        viewport: &Rectangle,
+        translation: Vector,
+    ) -> Option<overlay::Element<'b, Message, Theme, Renderer>> {
+        let children: Vec<overlay::Element<'b, Message, Theme, Renderer>> = self
+            .children_mut()
+            .into_iter()
+            .zip(&mut tree.children)
+            .zip(layout.children())
+            .filter_map(|((child, tree), layout)| {
+                child
+                    .as_widget_mut()
+                    .overlay(tree, layout, renderer, viewport, translation)
+            })
+            .collect();
+        (!children.is_empty()).then(|| overlay::Group::with_children(children).overlay())
+    }
 }
 
 /// The height left for the flexible child of a [`Pinned`] layout once the
@@ -1989,6 +2205,25 @@ mod tests {
         assert_eq!(d.keymap, default_keymap());
         assert!(d.pass_through.is_empty());
         assert!(d.header_action.is_none());
+    }
+
+    #[test]
+    fn the_title_line_centres_the_title_and_the_controls_on_the_first_line() {
+        let (title, controls, width) = title_line(400.0, 23.4, Bounds::new(64.0, 32.0), 8.0);
+        assert_eq!(controls, Point::new(336.0, 0.0));
+        assert_eq!(width, 328.0);
+        assert!((title.y + 23.4 / 2.0 - (controls.y + 16.0)).abs() < 0.001);
+
+        let (title, controls, _) = title_line(400.0, 30.0, Bounds::new(32.0, 20.0), 8.0);
+        assert_eq!(title.y, 0.0);
+        assert_eq!(controls.y, 5.0);
+    }
+
+    #[test]
+    fn controls_wider_than_the_line_leave_the_title_no_width() {
+        let (_, controls, width) = title_line(40.0, 20.0, Bounds::new(64.0, 32.0), 8.0);
+        assert_eq!(controls.x, 0.0);
+        assert_eq!(width, 0.0);
     }
 
     #[test]
