@@ -267,10 +267,15 @@ impl Repeat {
     }
 
     /// The span from the first occurrence, on `start`, to occurrence `index`.
+    /// The first stays on `start` even where a weekday rule would put it
+    /// elsewhere in the month, as every rule's first occurrence does.
     fn offset(&self, start: Date, index: u32) -> Option<Span> {
         let units = i64::from(index) * i64::from(self.interval);
         if !self.by_weekday() {
             return self.frequency.span(units);
+        }
+        if index == 0 {
+            return Some(Span::new());
         }
         let month = start
             .first_of_month()
@@ -560,6 +565,15 @@ mod tests {
         let leap = When::all_day(date(2028, 1, 28), date(2028, 1, 28));
         let days = days_of(leap, rule, utc(2028, 2, 1, 0), utc(2028, 3, 1, 0));
         assert_eq!(days, [date(2028, 2, 25)]);
+    }
+
+    #[test]
+    fn the_first_occurrence_stays_on_the_start_even_off_the_rule() {
+        // Wednesday 2 December 2026 is not in the last week of its month.
+        let when = hour_from(utc(2026, 12, 2, 9));
+        let rule = Repeat::monthly().on(MonthlyOn::LastWeekday);
+        let days = days_of(when, rule, utc(2026, 12, 1, 0), utc(2027, 2, 1, 0));
+        assert_eq!(days, [date(2026, 12, 2), date(2027, 1, 27)]);
     }
 
     #[test]
