@@ -10,7 +10,7 @@ imports: |
 keywords: [wysiwyg, formatted text, compose, mail body, html editor, bold, italic, underline]
 related: [formatting-toolbar, textarea, input]
 hero: rich-text-editor/compose
-stories: [rich-text-editor/compose, rich-text-editor/shortcuts, rich-text-editor/placeholder, rich-text-editor/output]
+stories: [rich-text-editor/compose, rich-text-editor/shortcuts, rich-text-editor/placeholder, rich-text-editor/output, rich-text-editor/read-only]
 api:
   - name: "Content::new() / Content::with_text(text) / Content::with_html(html)"
     description: "The document, selection and undo history your app owns. with_html reads a saved draft or a reply; unknown elements keep their text and scripts are dropped."
@@ -27,7 +27,9 @@ api:
   - name: ".on_action(fn) / .on_action_maybe(option)"
     description: "Sets the message built from each Action. Apply it with content.perform(action) in update."
   - name: ".on_link(fn)"
-    description: "Sets the message sent with a link's address when it is clicked with Ctrl, or Cmd on macOS, held."
+    description: "Sets the message sent with a link's address when it is clicked with Ctrl, or Cmd on macOS, held, or with a plain click on read-only text."
+  - name: ".read_only(bool)"
+    description: "Shows the content as formatted text: no border, background or padding, the height of the text, full-strength colours and no keyboard focus. Nothing can be changed, so on_action is not needed."
   - name: ".placeholder(text) / .id(id) / .invalid(bool)"
     description: "Text shown while the document is empty, the widget id for focusing, and a destructive border."
   - name: ".height(length) / .min_height(px) / .max_height(px)"
@@ -58,6 +60,8 @@ The editor shows formatting as it will look: no marks or tags appear in the text
 Your app owns a `Content` and applies each `Action` it receives, as with the [textarea](../textarea/). The content keeps the undo history too, so a format applied from the [formatting toolbar](../formatting-toolbar/) or from your own code is undone like typing. Typing undoes a word at a time.
 
 For mail, send `content.html()` as the HTML part and `content.plain_text()` as the plain-text alternative: bold becomes `*bold*`, italic and underline `_text_`, links are followed by their address and list items keep a `- ` or their number. `Content::with_html` reads the same HTML back for drafts, and reads what other mail clients write closely enough to keep their formatting. The output is a small, safe subset: only `http`, `https` and `mailto` links survive, and every other attribute is dropped.
+
+To show saved text without a field around it, such as notes in a details view, build the editor with `.read_only(true)`. It draws only the formatted text, at the height of the text, and a plain click on a link sends `on_link`, so the app can open the address. Read-only text takes no keyboard focus, so Tab passes over it.
 
 Where the text is stored or sent as plain text, such as notes in a database or a command line tool, use `content.markdown()` and `Content::with_markdown`. Each line of the document is a line of Markdown: `**bold**`, `*italic*`, `~~struck~~`, `<u>underlined</u>`, `[text](address)`, `- ` and `1. ` lists and `> ` quotes. A line all in the huge size is a `#` heading and one all in the large size a `##` heading; other sizes are written as normal text. Text that would read as Markdown, such as `*` or a leading `1999.`, is escaped, so plain text comes back exactly as it went in. Markdown written elsewhere keeps what the editor can show, and code, images and tables keep their text.
 

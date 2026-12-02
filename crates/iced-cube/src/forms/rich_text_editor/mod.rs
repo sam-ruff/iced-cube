@@ -130,7 +130,8 @@ pub fn shortcut_action(shortcut: Shortcut) -> Option<Action> {
 
 /// A rich text editor builder. Convert it into an [`Element`] to render.
 ///
-/// An editor without an `on_action` message is rendered disabled.
+/// An editor without an `on_action` message is rendered disabled, unless it
+/// is [read only](RichTextEditor::read_only).
 pub struct RichTextEditor<'a, Message> {
     content: &'a Content,
     placeholder: Option<String>,
@@ -138,12 +139,13 @@ pub struct RichTextEditor<'a, Message> {
     on_action: Option<Box<dyn Fn(Action) -> Message + 'a>>,
     on_link: Option<Box<dyn Fn(String) -> Message + 'a>>,
     invalid: bool,
+    read_only: bool,
     width: Length,
     height: Length,
-    min_height: f32,
+    min_height: Option<f32>,
     max_height: f32,
     text_size: f32,
-    padding: Padding,
+    padding: Option<Padding>,
     shortcuts: Shortcuts,
     keymap: Keymap<Shortcut>,
 }
@@ -157,12 +159,13 @@ pub fn rich_text_editor<'a, Message>(content: &'a Content) -> RichTextEditor<'a,
         on_action: None,
         on_link: None,
         invalid: false,
+        read_only: false,
         width: Length::Fill,
         height: Length::Shrink,
-        min_height: MIN_HEIGHT,
+        min_height: None,
         max_height: f32::INFINITY,
         text_size: text_size::SM,
-        padding: Padding::from([space::SM, space::MD]),
+        padding: None,
         shortcuts: Shortcuts::all(),
         keymap: default_keymap(),
     }
@@ -192,10 +195,21 @@ impl<'a, Message> RichTextEditor<'a, Message> {
         self
     }
 
-    /// Sets the message for a link clicked with Ctrl, or Cmd on macOS, held.
-    /// It carries the address; opening it is up to the app.
+    /// Sets the message for a link clicked with Ctrl, or Cmd on macOS, held,
+    /// or with a plain click when the editor is read only. It carries the
+    /// address; opening it is up to the app.
     pub fn on_link(mut self, on_link: impl Fn(String) -> Message + 'a) -> Self {
         self.on_link = Some(Box::new(on_link));
+        self
+    }
+
+    /// Shows the content as formatted text rather than a field: no border,
+    /// background or padding, the height of the text, and full-strength
+    /// colours. Nothing can be typed or changed and it takes no keyboard
+    /// focus, so no [`on_action`](Self::on_action) is needed. A plain click
+    /// on a link sends [`on_link`](Self::on_link).
+    pub fn read_only(mut self, read_only: bool) -> Self {
+        self.read_only = read_only;
         self
     }
 
@@ -212,8 +226,9 @@ impl<'a, Message> RichTextEditor<'a, Message> {
     }
 
     /// Sets the height. The default shrinks to the content and grows as
-    /// lines are added, from [`MIN_HEIGHT`] up to the maximum height. A
-    /// fixed or filling height scrolls once the text overflows.
+    /// lines are added, from [`MIN_HEIGHT`] (none when read only) up to the
+    /// maximum height. A fixed or filling height scrolls once the text
+    /// overflows.
     pub fn height(mut self, height: impl Into<Length>) -> Self {
         self.height = height.into();
         self
@@ -221,7 +236,7 @@ impl<'a, Message> RichTextEditor<'a, Message> {
 
     /// Sets the starting height used while the height is [`Length::Shrink`].
     pub fn min_height(mut self, min_height: f32) -> Self {
-        self.min_height = min_height.max(0.0);
+        self.min_height = Some(min_height.max(0.0));
         self
     }
 
@@ -237,8 +252,10 @@ impl<'a, Message> RichTextEditor<'a, Message> {
         self
     }
 
+    /// Space around the text. A field pads its text; read-only text has
+    /// none unless set here.
     pub fn padding(mut self, padding: impl Into<Padding>) -> Self {
-        self.padding = padding.into();
+        self.padding = Some(padding.into());
         self
     }
 
@@ -260,6 +277,29 @@ impl<'a, Message> RichTextEditor<'a, Message> {
     pub fn is_enabled(&self) -> bool {
         self.on_action.is_some()
     }
+
+    pub fn is_read_only(&self) -> bool {
+        self.read_only
+    }
+
+    /// The starting height: [`MIN_HEIGHT`] for a field, none for read-only
+    /// text, unless set.
+    fn resolved_min_height(&self) -> f32 {
+        match (self.min_height, self.read_only) {
+            (Some(min_height), _) => min_height,
+            (None, true) => 0.0,
+            (None, false) => MIN_HEIGHT,
+        }
+    }
+
+    /// The padding: a field's, none for read-only text, unless set.
+    fn resolved_padding(&self) -> Padding {
+        match (self.padding, self.read_only) {
+            (Some(padding), _) => padding,
+            (None, true) => Padding::ZERO,
+            (None, false) => Padding::from([space::SM, space::MD]),
+        }
+    }
 }
 
 impl<Message> fmt::Debug for RichTextEditor<'_, Message> {
@@ -268,10 +308,12 @@ impl<Message> fmt::Debug for RichTextEditor<'_, Message> {
             .field("placeholder", &self.placeholder)
             .field("id", &self.id)
             .field("enabled", &self.is_enabled())
+            .field("read_only", &self.read_only)
             .field("invalid", &self.invalid)
             .field("width", &self.width)
             .field("height", &self.height)
-            .field("min_height", &self.min_height)
+            .field("min_height", &self.resolved_min_height())
+            .field("padding", &self.resolved_padding())
             .field("max_height", &self.max_height)
             .field("text_size", &self.text_size)
             .field("shortcuts", &self.shortcuts)
@@ -319,6 +361,20 @@ pub fn style(tokens: &Tokens, status: text_input::Status, invalid: bool) -> Appe
     }
 }
 
+/// The look of [read-only](RichTextEditor::read_only) text: no border or
+/// background, and the colours of an active field at full strength.
+pub fn read_only_style(tokens: &Tokens) -> Appearance {
+    let active = style(tokens, text_input::Status::Active, false);
+    Appearance {
+        field: text_input::Style {
+            background: iced::Background::Color(iced::Color::TRANSPARENT),
+            border: iced::Border::default(),
+            ..active.field
+        },
+        ..active
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -338,7 +394,12 @@ mod tests {
         let editor: RichTextEditor<'_, ()> = rich_text_editor(&content);
         assert_eq!(editor.width, Length::Fill);
         assert_eq!(editor.height, Length::Shrink);
-        assert_eq!(editor.min_height, MIN_HEIGHT);
+        assert_eq!(editor.resolved_min_height(), MIN_HEIGHT);
+        assert_eq!(
+            editor.resolved_padding(),
+            Padding::from([space::SM, space::MD])
+        );
+        assert!(!editor.is_read_only());
         assert_eq!(editor.text_size, text_size::SM);
         assert_eq!(editor.shortcuts, Shortcuts::all());
         assert_eq!(editor.keymap, default_keymap());
@@ -357,10 +418,47 @@ mod tests {
             .max_height(-1.0)
             .text_size(0.0)
             .shortcuts(Shortcuts::none());
-        assert_eq!(editor.min_height, 0.0);
+        assert_eq!(editor.resolved_min_height(), 0.0);
         assert_eq!(editor.max_height, 0.0);
         assert_eq!(editor.text_size, 1.0);
         assert_eq!(editor.shortcuts, Shortcuts::none());
+    }
+
+    #[test]
+    fn read_only_text_has_no_padding_or_starting_height_unless_set() {
+        let content = Content::new();
+        let text: RichTextEditor<'_, ()> = rich_text_editor(&content).read_only(true);
+        assert!(text.is_read_only());
+        assert!(!text.is_enabled());
+        assert_eq!(text.resolved_min_height(), 0.0);
+        assert_eq!(text.resolved_padding(), Padding::ZERO);
+        let set: RichTextEditor<'_, ()> = rich_text_editor(&content)
+            .read_only(true)
+            .padding(4)
+            .min_height(20.0);
+        assert_eq!(set.resolved_min_height(), 20.0);
+        assert_eq!(set.resolved_padding(), Padding::from(4));
+    }
+
+    #[test]
+    fn read_only_text_has_no_border_or_background_and_does_not_fade() {
+        for theme in [light(), dark()] {
+            let tokens = Tokens::of(&theme);
+            let look = read_only_style(&tokens);
+            let active = style(&tokens, text_input::Status::Active, false);
+            assert_eq!(look.field.border.width, 0.0);
+            assert_eq!(
+                look.field.background,
+                iced::Background::Color(iced::Color::TRANSPARENT)
+            );
+            assert_eq!(look.field.value, active.field.value);
+            assert_eq!(look.link, tokens.primary);
+            assert_eq!(look.quote_text, tokens.muted_foreground);
+            assert_ne!(
+                look.link,
+                style(&tokens, text_input::Status::Disabled, false).link
+            );
+        }
     }
 
     #[test]

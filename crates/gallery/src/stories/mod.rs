@@ -167,6 +167,11 @@ crate::stories! {
         description: "The HTML and the plain-text alternative a mail client sends, updated as you edit.",
         file: "rich_text_editor/output.rs", height: 360,
     }
+    RichTextEditorReadOnly => rich_text_editor::read_only {
+        id: "rich-text-editor/read-only", component: "rich-text-editor", title: "Read only",
+        description: "Notes kept as Markdown, shown as formatted text with no field around them. A plain click on the link sends on_link.",
+        file: "rich_text_editor/read_only.rs", height: 240,
+    }
     LabelField => label::field {
         id: "label/field", component: "label", title: "Field",
         description: "A label above a control, with a required marker or a description.",

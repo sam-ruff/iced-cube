@@ -291,6 +291,69 @@ fn mod_click_on_a_link_sends_its_address() {
     assert_eq!(ui.state.content.selection(), before);
 }
 
+/// Formatted text shown read only, counting any action it sends.
+struct Shown {
+    content: Content,
+    links: Vec<String>,
+    actions: usize,
+}
+
+fn shown_view(shown: &Shown) -> Element<'_, Message> {
+    let text = rich_text_editor(&shown.content)
+        .id("shown")
+        .read_only(true)
+        .on_action(Message::Edit)
+        .on_link(Message::Link);
+    container(text).width(600.0).into()
+}
+
+fn shown_update(shown: &mut Shown, message: Message) {
+    match message {
+        Message::Edit(_) => shown.actions += 1,
+        Message::Link(url) => shown.links.push(url),
+    }
+}
+
+fn shown(html: &str) -> Harness<Shown, Message> {
+    Harness::new(
+        Shown {
+            content: Content::with_html(html),
+            links: Vec::new(),
+            actions: 0,
+        },
+        shown_view,
+        shown_update,
+    )
+}
+
+#[test]
+fn a_plain_click_on_a_link_in_read_only_text_sends_its_address() {
+    let mut ui = shown("<a href=\"https://example.com\">example</a> text after");
+    ui.click(Point::new(20.0, 8.0));
+    assert_eq!(ui.state.links, ["https://example.com"]);
+    assert_eq!(ui.state.actions, 0);
+}
+
+#[test]
+fn a_click_beside_a_link_in_read_only_text_sends_nothing() {
+    let mut ui = shown("<a href=\"https://example.com\">example</a> text after");
+    ui.click(Point::new(90.0, 8.0));
+    assert!(ui.state.links.is_empty());
+    assert_eq!(ui.state.actions, 0);
+}
+
+#[test]
+fn read_only_text_takes_no_focus_and_ignores_typing() {
+    let mut ui = shown("<div>Fixed text</div>");
+    ui.focus("shown");
+    ui.click(Point::new(20.0, 8.0));
+    ui.type_text("typed");
+    ui.press(COMMAND, letter('v'));
+    ui.tap(Named::Backspace);
+    assert_eq!(ui.state.actions, 0);
+    assert_eq!(ui.state.content.text(), "Fixed text");
+}
+
 #[test]
 fn up_and_down_follow_wrapped_lines_and_blocks() {
     let mut ui = with(Note {
@@ -486,6 +549,20 @@ fn links_take_the_primary_colour() -> Result<(), Error> {
 #[cfg(feature = "icedwright")]
 #[path = "support/semantic.rs"]
 mod semantic;
+
+#[cfg(feature = "icedwright")]
+#[test]
+fn read_only_text_reports_itself_read_only_and_not_focusable() {
+    let shown = Shown {
+        content: Content::with_text("Fixed"),
+        links: Vec::new(),
+        actions: 0,
+    };
+    let written = semantic::write(&semantic::Recorder::default().tree(shown_view(&shown)));
+    assert!(written.contains("[readonly]"), "{written}");
+    assert!(written.contains("[disabled=false]"), "{written}");
+    assert!(!written.contains("[focusable]"), "{written}");
+}
 
 #[cfg(feature = "icedwright")]
 #[test]

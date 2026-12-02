@@ -119,6 +119,7 @@ pub(super) struct Editor<'a, Message> {
     on_action: Option<Box<dyn Fn(Action) -> Message + 'a>>,
     on_link: Option<Box<dyn Fn(String) -> Message + 'a>>,
     invalid: bool,
+    read_only: bool,
     width: Length,
     height: Length,
     min_height: f32,
@@ -131,6 +132,8 @@ pub(super) struct Editor<'a, Message> {
 
 impl<'a, Message> Editor<'a, Message> {
     pub fn new(editor: RichTextEditor<'a, Message>) -> Self {
+        let min_height = editor.resolved_min_height();
+        let padding = editor.resolved_padding();
         let RichTextEditor {
             content,
             placeholder,
@@ -138,15 +141,17 @@ impl<'a, Message> Editor<'a, Message> {
             on_action,
             on_link,
             invalid,
+            read_only,
             width,
             height,
-            min_height,
             max_height,
             text_size,
-            padding,
             shortcuts,
             keymap,
+            ..
         } = editor;
+        // Read-only text never edits, so it sends no actions.
+        let on_action = if read_only { None } else { on_action };
         Self {
             content,
             placeholder,
@@ -154,6 +159,7 @@ impl<'a, Message> Editor<'a, Message> {
             on_action,
             on_link,
             invalid,
+            read_only,
             width,
             height,
             min_height,
@@ -177,8 +183,11 @@ impl<'a, Message> Editor<'a, Message> {
             .text_size(self.text_size)
             .click_clock(ClickClock::Probe)
             .caret_clock(CaretClock::Probe)
-            .disabled(self.on_action.is_none())
+            .disabled(self.on_action.is_none() && !self.read_only)
             .component("iced_cube::rich_text_editor");
+        if self.read_only {
+            annotation = annotation.readonly(true);
+        }
         if let Some(placeholder) = &self.placeholder {
             annotation = annotation.placeholder(placeholder.clone());
         }
@@ -475,6 +484,97 @@ impl<'a, Message> Editor<'a, Message> {
         shell.capture_event();
     }
 
+    /// The address of the link under `position`, if there is one and
+    /// links are reported.
+    fn link_under(&self, state: &State, bounds: Rectangle, position: Point) -> Option<String> {
+        self.on_link.as_ref()?;
+        let at = state.stack.hit(self.to_content(state, bounds, position));
+        let (_, _, url) = self.content.document().link_at(at)?;
+        Some(url.to_string())
+    }
+
+    /// Read-only text takes no focus and changes nothing. It scrolls, and
+    /// a click or tap on a link sends the link.
+    fn read_only_update(
+        &self,
+        state: &mut State,
+        event: &Event,
+        bounds: Rectangle,
+        cursor: mouse::Cursor,
+        shell: &mut Shell<'_, Message>,
+    ) {
+        state.focus = None;
+        let follow = |state: &State, position: Point, shell: &mut Shell<'_, Message>| {
+            let Some(url) = self.link_under(state, bounds, position) else {
+                return;
+            };
+            if let Some(on_link) = &self.on_link {
+                shell.publish(on_link(url));
+                shell.capture_event();
+            }
+        };
+        match event {
+            Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)) => {
+                if let Some(position) = cursor.position_over(bounds)
+                    && !shell.is_event_captured()
+                {
+                    follow(state, position, shell);
+                }
+            }
+            Event::Mouse(mouse::Event::WheelScrolled { delta }) if cursor.is_over(bounds) => {
+                let pixels = match delta {
+                    mouse::ScrollDelta::Lines { y, .. } => y * self.line_height(),
+                    mouse::ScrollDelta::Pixels { y, .. } => *y,
+                };
+                if state.scroll_by(pixels) {
+                    shell.request_redraw();
+                    shell.capture_event();
+                }
+            }
+            Event::Touch(touch::Event::FingerPressed { id, position }) => {
+                if bounds.contains(*position) {
+                    state.touch = Some(Touch {
+                        finger: *id,
+                        start: *position,
+                        last: *position,
+                        scrolling: false,
+                    });
+                }
+            }
+            Event::Touch(touch::Event::FingerMoved { id, position }) => {
+                let Some(touch) = state.touch.as_mut().filter(|touch| touch.finger == *id) else {
+                    return;
+                };
+                if !touch.scrolling && touch.start.distance(*position) > TOUCH_SLOP {
+                    touch.scrolling = true;
+                }
+                if !touch.scrolling {
+                    return;
+                }
+                let delta = position.y - touch.last.y;
+                touch.last = *position;
+                if state.scroll_by(delta) {
+                    shell.request_redraw();
+                    shell.capture_event();
+                }
+            }
+            Event::Touch(touch::Event::FingerLifted { id, position }) => {
+                let Some(touch) = state.touch.take().filter(|touch| touch.finger == *id) else {
+                    return;
+                };
+                if !touch.scrolling {
+                    follow(state, *position, shell);
+                }
+            }
+            Event::Touch(touch::Event::FingerLost { id, .. })
+                if state.touch.is_some_and(|touch| touch.finger == *id) =>
+            {
+                state.touch = None;
+            }
+            _ => {}
+        }
+    }
+
     fn touch(
         &self,
         state: &mut State,
@@ -611,17 +711,23 @@ impl<Message> Widget<Message, Theme, Renderer> for Editor<'_, Message> {
     ) {
         let state = tree.state.downcast_ref::<State>();
         let bounds = layout.bounds();
-        let status = self.status(state, cursor, bounds);
-        let look = super::style(&Tokens::of(theme), status, self.invalid);
-        <Renderer as iced::advanced::Renderer>::fill_quad(
-            renderer,
-            renderer::Quad {
-                bounds,
-                border: look.field.border,
-                ..renderer::Quad::default()
-            },
-            look.field.background,
-        );
+        let look = if self.read_only {
+            super::read_only_style(&Tokens::of(theme))
+        } else {
+            let status = self.status(state, cursor, bounds);
+            super::style(&Tokens::of(theme), status, self.invalid)
+        };
+        if !self.read_only {
+            <Renderer as iced::advanced::Renderer>::fill_quad(
+                renderer,
+                renderer::Quad {
+                    bounds,
+                    border: look.field.border,
+                    ..renderer::Quad::default()
+                },
+                look.field.background,
+            );
+        }
         let text_bounds = self.text_bounds(bounds);
         let Some(clip) = text_bounds.intersection(viewport) else {
             return;
@@ -758,17 +864,23 @@ impl<Message> Widget<Message, Theme, Renderer> for Editor<'_, Message> {
         operation: &mut dyn Operation,
     ) {
         let state = tree.state.downcast_mut::<State>();
+        // Read-only text is left out of keyboard focus, so Tab passes it.
+        let focusable = !self.read_only;
         #[cfg(feature = "icedwright")]
         {
             icedwright_probe::report(operation, layout.bounds(), || self.annotation());
             // The focus nests under the annotation, which takes its state.
             let id = self.id.as_ref();
-            operation.traverse(&mut |operation| {
-                operation.focusable(id, layout.bounds(), state);
-            });
+            if focusable {
+                operation.traverse(&mut |operation| {
+                    operation.focusable(id, layout.bounds(), state);
+                });
+            }
         }
         #[cfg(not(feature = "icedwright"))]
-        operation.focusable(self.id.as_ref(), layout.bounds(), state);
+        if focusable {
+            operation.focusable(self.id.as_ref(), layout.bounds(), state);
+        }
     }
 
     fn update(
@@ -784,6 +896,10 @@ impl<Message> Widget<Message, Theme, Renderer> for Editor<'_, Message> {
     ) {
         let state = tree.state.downcast_mut::<State>();
         let bounds = layout.bounds();
+        if self.read_only {
+            self.read_only_update(state, event, bounds, cursor, shell);
+            return;
+        }
         if self.on_action.is_none() {
             state.focus = None;
             return;
@@ -898,10 +1014,16 @@ impl<Message> Widget<Message, Theme, Renderer> for Editor<'_, Message> {
         let Some(position) = cursor.position_over(layout.bounds()) else {
             return mouse::Interaction::default();
         };
+        let state = tree.state.downcast_ref::<State>();
+        if self.read_only {
+            return match self.link_under(state, layout.bounds(), position) {
+                Some(_) => mouse::Interaction::Pointer,
+                None => mouse::Interaction::default(),
+            };
+        }
         if self.on_action.is_none() {
             return mouse::Interaction::NotAllowed;
         }
-        let state = tree.state.downcast_ref::<State>();
         let over_link = self.on_link.is_some()
             && state.modifiers.command()
             && self
