@@ -93,6 +93,7 @@ impl Example {
             ends,
             repeat,
             every,
+            on,
             stops,
             colour,
             notes,
@@ -105,7 +106,7 @@ impl Example {
         let guests = input("Add guests", &self.guests).on_input(Message::Guests);
 
         let when = Column::with_children(
-            [starts, ends, all_day, repeat, every, stops]
+            [starts, ends, all_day, repeat, every, on, stops]
                 .into_iter()
                 .flatten(),
         )

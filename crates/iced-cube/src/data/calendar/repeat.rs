@@ -6,7 +6,7 @@
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
 
-pub use super::rules::{Ends, Frequency, Instance, MAX_OCCURRENCES, Repeat};
+pub use super::rules::{Ends, Frequency, Instance, MAX_OCCURRENCES, MonthlyOn, Repeat};
 
 use super::entry::{Entry, Occurrence};
 use super::rules;

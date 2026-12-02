@@ -63,6 +63,123 @@ pub enum Ends {
     On(Date),
 }
 
+/// Which day of the month a monthly span falls on. The day, week and
+/// weekday all come from the span's first date, so moving the span moves
+/// the whole series with it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum MonthlyOn {
+    /// The same day of the month, such as the 2nd. A month too short for
+    /// it uses its last day.
+    #[default]
+    Day,
+    /// The same weekday in the same week of the month, such as the first
+    /// Wednesday. A first date that is the fifth of its weekday in the
+    /// month repeats on the last instead, as most months have no fifth.
+    Weekday,
+    /// The last of the first date's weekday in each month, such as the
+    /// last Friday.
+    LastWeekday,
+}
+
+impl MonthlyOn {
+    pub const ALL: [MonthlyOn; 3] = [MonthlyOn::Day, MonthlyOn::Weekday, MonthlyOn::LastWeekday];
+
+    /// The ways a monthly span starting on `date` can repeat, the one
+    /// [`MonthlyOn::default_for`] picks first. [`MonthlyOn::Weekday`] is
+    /// offered up to the fourth of a weekday in the month,
+    /// [`MonthlyOn::LastWeekday`] when `date` is in the last seven days of
+    /// its month, and [`MonthlyOn::Day`] always.
+    pub fn offered(date: Date) -> Vec<MonthlyOn> {
+        let mut offered = Vec::with_capacity(3);
+        if week_of_month(date) <= 4 {
+            offered.push(MonthlyOn::Weekday);
+        }
+        if is_in_last_week(date) {
+            offered.push(MonthlyOn::LastWeekday);
+        }
+        offered.push(MonthlyOn::Day);
+        offered
+    }
+
+    /// The way a new monthly span starting on `date` repeats: on the same
+    /// weekday of the same week, or on the last such weekday when `date`
+    /// is the fifth.
+    pub fn default_for(date: Date) -> MonthlyOn {
+        if week_of_month(date) <= 4 {
+            MonthlyOn::Weekday
+        } else {
+            MonthlyOn::LastWeekday
+        }
+    }
+
+    /// Whether a monthly span starting on `date` can repeat this way.
+    pub fn fits(self, date: Date) -> bool {
+        Self::offered(date).contains(&self)
+    }
+
+    /// The day a monthly span starting on `date` falls on, said this way:
+    /// "the first Wednesday", "the last Wednesday" or "day 2".
+    pub fn label(self, date: Date) -> String {
+        let weekday = weekday_name(date.weekday());
+        match self {
+            MonthlyOn::Day => format!("day {}", date.day()),
+            MonthlyOn::Weekday if week_of_month(date) <= 4 => {
+                format!("the {} {weekday}", ordinal(week_of_month(date)))
+            }
+            MonthlyOn::Weekday | MonthlyOn::LastWeekday => format!("the last {weekday}"),
+        }
+    }
+
+    /// The date of the occurrence in the month that starts on `month`,
+    /// for a span first on `start`. `None` for [`MonthlyOn::Day`], which
+    /// adds whole months instead.
+    fn date_in(self, start: Date, month: Date) -> Option<Date> {
+        let weekday = start.weekday();
+        let nth = match self {
+            MonthlyOn::Day => return None,
+            MonthlyOn::Weekday if week_of_month(start) <= 4 => week_of_month(start),
+            MonthlyOn::Weekday | MonthlyOn::LastWeekday => -1,
+        };
+        month.nth_weekday_of_month(nth, weekday).ok()
+    }
+}
+
+/// The English name of a weekday, such as "Wednesday".
+pub fn weekday_name(weekday: jiff::civil::Weekday) -> &'static str {
+    use jiff::civil::Weekday;
+    match weekday {
+        Weekday::Monday => "Monday",
+        Weekday::Tuesday => "Tuesday",
+        Weekday::Wednesday => "Wednesday",
+        Weekday::Thursday => "Thursday",
+        Weekday::Friday => "Friday",
+        Weekday::Saturday => "Saturday",
+        Weekday::Sunday => "Sunday",
+    }
+}
+
+/// "first" to "fourth" for 1 to 4, and "last" otherwise.
+fn ordinal(nth: i8) -> &'static str {
+    match nth {
+        1 => "first",
+        2 => "second",
+        3 => "third",
+        4 => "fourth",
+        _ => "last",
+    }
+}
+
+/// Which of its weekday in the month `date` is, from 1 to 5.
+pub fn week_of_month(date: Date) -> i8 {
+    (date.day() - 1) / 7 + 1
+}
+
+/// Whether `date` is in the last seven days of its month, so it is the
+/// last of its weekday there.
+pub fn is_in_last_week(date: Date) -> bool {
+    date.days_in_month() - date.day() < 7
+}
+
 /// How a span repeats.
 ///
 /// Occurrences are counted from the first, so a span on the 31st that
@@ -74,6 +191,7 @@ pub struct Repeat {
     frequency: Frequency,
     interval: u32,
     ends: Ends,
+    on: MonthlyOn,
 }
 
 impl Repeat {
@@ -82,6 +200,7 @@ impl Repeat {
             frequency,
             interval: 1,
             ends: Ends::Never,
+            on: MonthlyOn::Day,
         }
     }
 
@@ -131,17 +250,51 @@ impl Repeat {
         self.ends
     }
 
-    /// The span from the first occurrence to occurrence `index`.
-    fn offset(&self, index: u32) -> Option<Span> {
-        self.frequency
-            .span(i64::from(index) * i64::from(self.interval))
+    /// Sets which day of the month a monthly span falls on. Other
+    /// frequencies keep it but do not use it.
+    pub fn on(mut self, on: MonthlyOn) -> Self {
+        self.on = on;
+        self
     }
 
-    /// The longest one repetition can take, in seconds.
+    pub fn monthly_on(&self) -> MonthlyOn {
+        self.on
+    }
+
+    /// Whether the span falls on a weekday of the month rather than a day.
+    fn by_weekday(&self) -> bool {
+        self.frequency == Frequency::Monthly && self.on != MonthlyOn::Day
+    }
+
+    /// The span from the first occurrence, on `start`, to occurrence `index`.
+    fn offset(&self, start: Date, index: u32) -> Option<Span> {
+        let units = i64::from(index) * i64::from(self.interval);
+        if !self.by_weekday() {
+            return self.frequency.span(units);
+        }
+        let month = start
+            .first_of_month()
+            .checked_add(Span::new().try_months(units).ok()?)
+            .ok()?;
+        let date = self.on.date_in(start, month)?;
+        Span::new()
+            .try_days(start.until(date).ok()?.get_days())
+            .ok()
+    }
+
+    /// The longest one repetition can take, in seconds. A month on a
+    /// weekday can be up to a week further on than a month on a day.
     fn longest(&self) -> i64 {
-        self.frequency
+        const WEEK: i64 = 7 * 25 * 60 * 60;
+        let longest = self
+            .frequency
             .longest()
-            .saturating_mul(i64::from(self.interval))
+            .saturating_mul(i64::from(self.interval));
+        if self.by_weekday() {
+            longest.saturating_add(WEEK)
+        } else {
+            longest
+        }
     }
 }
 
@@ -173,19 +326,17 @@ pub fn nth(
     {
         return None;
     }
-    let offset = repeat.offset(index)?;
     let (start_date, start, end) = match when {
         When::Timed { start, end } => {
-            let moved = start
-                .to_zoned_datetime(time_zone.clone())
-                .checked_add(offset)
-                .ok()?;
+            let zoned = start.to_zoned_datetime(time_zone.clone());
+            let offset = repeat.offset(zoned.date(), index)?;
+            let moved = zoned.checked_add(offset).ok()?;
             let length = end.duration_since(start);
             let end = moved.timestamp().checked_add(length).ok()?;
             (moved.date(), moved.timestamp(), end)
         }
         When::AllDay { first, last } => {
-            let moved = first.checked_add(offset).ok()?;
+            let moved = first.checked_add(repeat.offset(first, index)?).ok()?;
             let length = last.duration_since(first);
             let moved_last = moved.checked_add(length).ok()?;
             (
@@ -351,12 +502,217 @@ mod tests {
         assert_eq!(all[1].end, utc(2026, 6, 10, 0));
     }
 
+    fn days_of(when: When, rule: Repeat, from: Timestamp, to: Timestamp) -> Vec<Date> {
+        occurrences(when, Some(rule), &TimeZone::UTC, from, to)
+            .iter()
+            .map(|instance| instance.start.to_zoned_datetime(TimeZone::UTC).date())
+            .collect()
+    }
+
+    #[test]
+    fn a_monthly_span_on_its_weekday_lands_on_the_same_week_each_month() {
+        // Wednesday 2 December 2026 is the first Wednesday.
+        let when = hour_from(utc(2026, 12, 2, 9));
+        let rule = Repeat::monthly().on(MonthlyOn::Weekday);
+        let days = days_of(when, rule, utc(2026, 12, 1, 0), utc(2027, 7, 1, 0));
+        assert_eq!(
+            days,
+            [
+                date(2026, 12, 2),
+                date(2027, 1, 6),
+                date(2027, 2, 3),
+                date(2027, 3, 3),
+                date(2027, 4, 7),
+                date(2027, 5, 5),
+                date(2027, 6, 2),
+            ]
+        );
+    }
+
+    #[test]
+    fn the_fourth_and_the_last_differ_in_a_month_with_five() {
+        // Wednesday 24 February 2027 is both the fourth and the last.
+        let when = hour_from(utc(2027, 2, 24, 9));
+        let window = (utc(2027, 3, 1, 0), utc(2027, 4, 1, 0));
+        // March 2027 has five Wednesdays: the 3rd, 10th, 17th, 24th and 31st.
+        let fourth = days_of(
+            when,
+            Repeat::monthly().on(MonthlyOn::Weekday),
+            window.0,
+            window.1,
+        );
+        let last = days_of(
+            when,
+            Repeat::monthly().on(MonthlyOn::LastWeekday),
+            window.0,
+            window.1,
+        );
+        assert_eq!(fourth, [date(2027, 3, 24)]);
+        assert_eq!(last, [date(2027, 3, 31)]);
+    }
+
+    #[test]
+    fn the_last_friday_follows_february_in_leap_and_other_years() {
+        let when = When::all_day(date(2027, 1, 29), date(2027, 1, 29));
+        let rule = Repeat::monthly().on(MonthlyOn::LastWeekday);
+        let days = days_of(when, rule, utc(2027, 2, 1, 0), utc(2027, 3, 1, 0));
+        assert_eq!(days, [date(2027, 2, 26)]);
+        let leap = When::all_day(date(2028, 1, 28), date(2028, 1, 28));
+        let days = days_of(leap, rule, utc(2028, 2, 1, 0), utc(2028, 3, 1, 0));
+        assert_eq!(days, [date(2028, 2, 25)]);
+    }
+
+    #[test]
+    fn a_fifth_weekday_repeats_on_the_last() {
+        // Wednesday 30 December 2026 is the fifth Wednesday.
+        let when = hour_from(utc(2026, 12, 30, 9));
+        let rule = Repeat::monthly().on(MonthlyOn::Weekday);
+        let days = days_of(when, rule, utc(2027, 1, 1, 0), utc(2027, 3, 1, 0));
+        assert_eq!(days, [date(2027, 1, 27), date(2027, 2, 24)]);
+    }
+
+    #[test]
+    fn every_other_month_on_a_weekday_honours_count_and_until() {
+        let when = hour_from(utc(2026, 12, 2, 9));
+        let rule = Repeat::monthly()
+            .on(MonthlyOn::Weekday)
+            .interval(2)
+            .count(3);
+        let days = days_of(when, rule, utc(2026, 1, 1, 0), utc(2028, 1, 1, 0));
+        assert_eq!(
+            days,
+            [date(2026, 12, 2), date(2027, 2, 3), date(2027, 4, 7)]
+        );
+        let until = Repeat::monthly()
+            .on(MonthlyOn::Weekday)
+            .until(date(2027, 2, 2));
+        let days = days_of(when, until, utc(2026, 1, 1, 0), utc(2028, 1, 1, 0));
+        assert_eq!(days, [date(2026, 12, 2), date(2027, 1, 6)]);
+    }
+
+    #[test]
+    fn a_weekday_series_that_began_long_ago_is_found_in_a_late_window() {
+        // Wednesday 3 January 2001 was the first Wednesday.
+        let when = hour_from(utc(2001, 1, 3, 9));
+        let rule = Repeat::monthly().on(MonthlyOn::Weekday);
+        let days = days_of(when, rule, utc(2026, 12, 1, 0), utc(2027, 1, 1, 0));
+        assert_eq!(days, [date(2026, 12, 2)]);
+    }
+
+    #[test]
+    fn the_day_mode_is_the_default_and_other_frequencies_ignore_the_mode() {
+        assert_eq!(Repeat::monthly().monthly_on(), MonthlyOn::Day);
+        let when = hour_from(utc(2026, 12, 2, 9));
+        let plain = days_of(
+            when,
+            Repeat::weekly(),
+            utc(2026, 12, 1, 0),
+            utc(2027, 1, 1, 0),
+        );
+        let marked = days_of(
+            when,
+            Repeat::weekly().on(MonthlyOn::LastWeekday),
+            utc(2026, 12, 1, 0),
+            utc(2027, 1, 1, 0),
+        );
+        assert_eq!(plain, marked);
+        let by_day = days_of(
+            when,
+            Repeat::monthly(),
+            utc(2027, 1, 1, 0),
+            utc(2027, 2, 1, 0),
+        );
+        assert_eq!(by_day, [date(2027, 1, 2)]);
+    }
+
+    #[test]
+    fn the_modes_offered_and_the_default_follow_the_date() {
+        let cases = [
+            (
+                date(2026, 12, 1),
+                vec![MonthlyOn::Weekday, MonthlyOn::Day],
+                MonthlyOn::Weekday,
+            ),
+            (
+                date(2026, 12, 22),
+                vec![MonthlyOn::Weekday, MonthlyOn::Day],
+                MonthlyOn::Weekday,
+            ),
+            (
+                date(2026, 12, 28),
+                vec![MonthlyOn::Weekday, MonthlyOn::LastWeekday, MonthlyOn::Day],
+                MonthlyOn::Weekday,
+            ),
+            (
+                date(2026, 12, 29),
+                vec![MonthlyOn::LastWeekday, MonthlyOn::Day],
+                MonthlyOn::LastWeekday,
+            ),
+            (
+                date(2026, 12, 31),
+                vec![MonthlyOn::LastWeekday, MonthlyOn::Day],
+                MonthlyOn::LastWeekday,
+            ),
+            // February 2027 has 28 days, so the 22nd starts its last week.
+            (
+                date(2027, 2, 22),
+                vec![MonthlyOn::Weekday, MonthlyOn::LastWeekday, MonthlyOn::Day],
+                MonthlyOn::Weekday,
+            ),
+            (
+                date(2028, 2, 22),
+                vec![MonthlyOn::Weekday, MonthlyOn::Day],
+                MonthlyOn::Weekday,
+            ),
+            (
+                date(2028, 2, 29),
+                vec![MonthlyOn::LastWeekday, MonthlyOn::Day],
+                MonthlyOn::LastWeekday,
+            ),
+        ];
+        for (day, offered, default) in cases {
+            assert_eq!(MonthlyOn::offered(day), offered, "{day}");
+            assert_eq!(MonthlyOn::default_for(day), default, "{day}");
+            assert!(MonthlyOn::default_for(day).fits(day), "{day}");
+        }
+        assert!(!MonthlyOn::LastWeekday.fits(date(2026, 12, 2)));
+    }
+
+    #[test]
+    fn each_mode_is_said_from_the_date() {
+        let second = date(2026, 12, 9);
+        assert_eq!(MonthlyOn::Weekday.label(second), "the second Wednesday");
+        assert_eq!(MonthlyOn::Day.label(second), "day 9");
+        assert_eq!(
+            MonthlyOn::Weekday.label(date(2026, 12, 2)),
+            "the first Wednesday"
+        );
+        assert_eq!(
+            MonthlyOn::Weekday.label(date(2026, 12, 17)),
+            "the third Thursday"
+        );
+        assert_eq!(
+            MonthlyOn::Weekday.label(date(2027, 2, 24)),
+            "the fourth Wednesday"
+        );
+        assert_eq!(
+            MonthlyOn::LastWeekday.label(date(2027, 2, 24)),
+            "the last Wednesday"
+        );
+        assert_eq!(
+            MonthlyOn::Weekday.label(date(2026, 12, 30)),
+            "the last Wednesday"
+        );
+    }
+
     #[test]
     fn the_first_candidate_never_skips_an_occurrence() {
         for repeat in [
             Repeat::daily(),
             Repeat::weekly().interval(3),
             Repeat::monthly(),
+            Repeat::monthly().on(MonthlyOn::Weekday),
+            Repeat::monthly().on(MonthlyOn::LastWeekday).interval(2),
             Repeat::yearly(),
         ] {
             let when = hour_from(utc(2001, 1, 31, 9));

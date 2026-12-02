@@ -2,7 +2,7 @@
 
 use iced::{Element, Point, Settings, Size};
 use iced_cube::data::calendar::editor::{Event, Field, Repeats, State, Stops, editor, notes_id};
-use iced_cube::data::calendar::{Draft, Entry, EntryId, Repeat, Tone, When, instant};
+use iced_cube::data::calendar::{Draft, Entry, EntryId, MonthlyOn, Repeat, Tone, When, instant};
 use iced_test::simulator::{Simulator, click};
 use jiff::Timestamp;
 use jiff::civil::{date, time};
@@ -279,8 +279,98 @@ fn the_interval_is_typed_and_names_its_unit() {
     );
 
     let mut ui = Simulator::with_size(Settings::default(), DIALOG, view(&state));
-    assert!(shows(&mut ui, "weeks"), "more than one week");
-    assert!(!shows(&mut ui, "week"));
+    assert!(shows(&mut ui, "weeks on Friday"), "more than one week");
+    assert!(!shows(&mut ui, "week on Friday"));
+}
+
+/// A form starting at 09:00 on `day`, UTC.
+fn starting(day: jiff::civil::Date) -> State {
+    let start = instant(day, time(9, 0, 0, 0), &TimeZone::UTC);
+    let end = instant(day, time(10, 0, 0, 0), &TimeZone::UTC);
+    State::new(
+        &Draft {
+            when: When::timed(start, end),
+        },
+        &TimeZone::UTC,
+    )
+}
+
+#[test]
+fn monthly_falls_on_the_weekday_of_the_start_unless_the_day_is_chosen() {
+    // Wednesday 2 December 2026, the first Wednesday.
+    let mut state = starting(date(2026, 12, 2));
+    let _ = drive(&mut state, DIALOG, |ui| {
+        let _ = ui.click("Does not repeat");
+        let _ = ui.click("Monthly");
+    });
+    assert_eq!(
+        state.entry(EntryId(1)).repeat_of(),
+        Some(Repeat::monthly().on(MonthlyOn::Weekday))
+    );
+    let messages = drive(&mut state, DIALOG, |ui| {
+        assert!(shows(ui, "On"));
+        let _ = ui.click("the first Wednesday");
+        assert!(shows(ui, "day 2"));
+        assert!(
+            !shows(ui, "the last Wednesday"),
+            "not the last of the month"
+        );
+        let _ = ui.click("day 2");
+    });
+    assert_eq!(
+        messages,
+        vec![Message::Form(Event::MonthlyOn(MonthlyOn::Day))]
+    );
+    assert_eq!(state.entry(EntryId(1)).repeat_of(), Some(Repeat::monthly()));
+}
+
+#[test]
+fn a_start_in_the_last_week_offers_the_last_weekday_and_never_a_fifth() {
+    // Wednesday 30 December 2026, the fifth Wednesday.
+    let mut state = starting(date(2026, 12, 30));
+    state.update(Event::Repeats(Repeats::Monthly));
+    let mut ui = Simulator::with_size(Settings::default(), DIALOG, view(&state));
+    let _ = ui.click("the last Wednesday");
+    assert!(shows(&mut ui, "day 30"));
+    assert!(!shows(&mut ui, "the fifth Wednesday"));
+    drop(ui);
+
+    // Wednesday 24 February 2027 is the fourth and also the last, so both
+    // are offered.
+    let mut state = starting(date(2027, 2, 24));
+    state.update(Event::Repeats(Repeats::Monthly));
+    let messages = drive(&mut state, DIALOG, |ui| {
+        let _ = ui.click("the fourth Wednesday");
+        assert!(shows(ui, "day 24"), "the menu is open");
+        let _ = ui.click("the last Wednesday");
+    });
+    assert_eq!(
+        messages,
+        vec![Message::Form(Event::MonthlyOn(MonthlyOn::LastWeekday))]
+    );
+}
+
+#[test]
+fn weekly_and_yearly_say_the_day_they_fall_on() {
+    let mut state = form();
+    state.update(Event::Repeats(Repeats::Weekly));
+    let mut ui = Simulator::with_size(Settings::default(), DIALOG, view(&state));
+    assert!(shows(&mut ui, "week on Friday"));
+    assert!(!shows(&mut ui, "On"), "no on row for weekly");
+    drop(ui);
+    state.update(Event::Repeats(Repeats::Yearly));
+    let mut ui = Simulator::with_size(Settings::default(), DIALOG, view(&state));
+    assert!(shows(&mut ui, "year on 19 June"));
+}
+
+#[test]
+fn a_read_only_monthly_entry_says_the_weekday_it_falls_on() {
+    let entry = Entry::new(EntryId(8), "Retro", at(11, 0), at(12, 0))
+        .repeat(Repeat::monthly().on(MonthlyOn::Weekday).interval(2));
+    let state = State::edit(&entry, &TimeZone::UTC);
+    let read_only: Element<'_, Message> = editor(&state).read_only(true).into();
+    let mut ui = Simulator::with_size(Settings::default(), PHONE, read_only);
+    assert!(shows(&mut ui, "Every 2 months on the third Friday"));
 }
 
 #[test]
@@ -581,7 +671,7 @@ fn the_form_fits_a_phone() {
         "11:00",
         "12:30",
         "Every",
-        "weeks",
+        "weeks on Friday",
         "Stops",
         "On a date",
         "Sun 19 Jul 2026",

@@ -6,7 +6,7 @@ order: 6
 module: data::calendar
 imports: |
   use iced_cube::calendar;
-  use iced_cube::data::calendar::{Entries, Entry, EntryId, Output, Repeat, State, Tone, View};
+  use iced_cube::data::calendar::{Entries, Entry, EntryId, MonthlyOn, Output, Repeat, State, Tone, View};
   use iced_cube::data::calendar::schedule::{Anchor, Scheduler, Trigger};
 keywords: [events, schedule, scheduler, reminders, alarm, agenda, month, week, date, appointment]
 related: [toast, data-table, dialog, scroll-area]
@@ -43,6 +43,10 @@ api:
     description: "The instant it is a time on a date in a time zone, for building entries without handling errors."
   - name: "Repeat::daily() / weekly() / monthly() / yearly()"
     description: "How an entry repeats. Chain .interval(n) for every n units, and .count(n) or .until(date) to stop."
+  - name: "Repeat::monthly().on(MonthlyOn)"
+    description: "Which day of the month a monthly entry falls on: MonthlyOn::Day (the default, such as the 2nd), MonthlyOn::Weekday (such as the first Wednesday) or MonthlyOn::LastWeekday (such as the last Friday). The day, week and weekday come from the entry's first date."
+  - name: "MonthlyOn::offered(date) / MonthlyOn::default_for(date) / on.fits(date) / on.label(date)"
+    description: "The ways a monthly entry starting on a date can fall, the one a new monthly repeat takes, whether one fits, and how to say it (\"the first Wednesday\", \"the last Wednesday\", \"day 2\")."
   - name: "state.update(Event)"
     description: "Applies an event and returns an Output: Selected, Opened, Requested, Changed or Viewed."
   - name: "Event::Press(Selection)"
@@ -88,7 +92,7 @@ api:
   - name: "editor::notes_id()"
     description: "The id of the notes field, for focusing it."
   - name: "editor(&form).without(Part) / editor(&form).fields()"
-    description: "Leaves parts of the form out, or gives each part as its own element (title, all_day, starts, ends, repeat, every, stops, colour, location, notes) for the app to lay out."
+    description: "Leaves parts of the form out, or gives each part as its own element (title, all_day, starts, ends, repeat, every, on, stops, colour, location, notes) for the app to lay out."
   - name: "form.notes_content() / form.picker_month() / form.interval_text() / form.count_text() / form.week_start()"
     description: "What an app needs to draw the form itself: the notes buffer, the month the open date picker shows, and the number fields as typed."
   - name: "editor::month_grid(month, week_start, chosen, on_pick)"
@@ -171,7 +175,7 @@ calendar.update(calendar::Event::Insert(entry));
 
 A date opens a small month to pick from. The time menus list the day in quarter hours and open with the chosen time in the middle. Typing filters them, and a time off the quarter hours, such as 9:40, can be typed and confirmed with Enter. Moving the start carries the end along, so the entry keeps its length, and an end earlier than the start on the same day is taken to mean the next day. Turning "All day" on hides the times and keeps the dates.
 
-Choosing a repeat adds two rows. "Every" takes a number, so "Weekly" with 2 is every two weeks. "Stops" is never, on a date picked from a month, or after a number of times, counting the first. The number fields keep only digits, and a blank one counts as 1. The last date stays on or after the start.
+Choosing a repeat adds two rows. "Every" takes a number, so "Weekly" with 2 is every two weeks, and says the day it falls on, as "weeks on Wednesday" or "year on 2 December". "Monthly" adds a third row, "On", which offers the start's weekday in its week ("the first Wednesday"), the last of that weekday when the start is in the month's final seven days ("the last Wednesday"), and the day of the month ("day 2"). A new monthly repeat takes the weekday, or the last weekday for a fifth one, and moving the start to a date the choice no longer fits picks again. "Stops" is never, on a date picked from a month, or after a number of times, counting the first. The number fields keep only digits, and a blank one counts as 1. The last date stays on or after the start.
 
 The location is a line of text, and the notes run over as many lines as are typed. Both are kept on the entry and read back with `location_of()` and `notes_of()`; the calendar itself does not draw them, so show them wherever suits the app. Enter in the title or the location sends `on_submit`, and in the notes it starts a new line.
 
@@ -197,7 +201,7 @@ A calendar with no `.on_event` at all is a picture: it shows the entries and res
 
 ## Repeating entries
 
-A repeating entry is one entry with a rule. Occurrences are counted from the first, so an entry on the 31st that repeats monthly uses the last day of shorter months and returns to the 31st afterwards, and a timed entry keeps its local time when the clocks change. Dragging one occurrence moves the whole series by the same amount, and resizing one by either edge makes every occurrence that length. Rules are simple: there is no "last Friday of the month" and no way to skip or move a single occurrence.
+A repeating entry is one entry with a rule. Occurrences are counted from the first, so an entry on the 31st that repeats monthly uses the last day of shorter months and returns to the 31st afterwards, and a timed entry keeps its local time when the clocks change. Dragging one occurrence moves the whole series by the same amount, and resizing one by either edge makes every occurrence that length. A monthly entry can instead fall on a weekday of the month, such as the first Wednesday or the last Friday, with `Repeat::monthly().on(MonthlyOn::Weekday)` or `MonthlyOn::LastWeekday`; the week and weekday come from its first date, so dragging the series moves them too. There is no way to skip or move a single occurrence.
 
 The rules live in `calendar::rules`, which uses only `jiff` and works on a `When` and a `Repeat` rather than an entry, so other code in the app can list the same occurrences the window shows.
 

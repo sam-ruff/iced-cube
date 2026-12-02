@@ -24,5 +24,8 @@
 mod repeat;
 mod when;
 
-pub use repeat::{Ends, Frequency, Instance, MAX_OCCURRENCES, Repeat, nth, occurrences};
+pub use repeat::{
+    Ends, Frequency, Instance, MAX_OCCURRENCES, MonthlyOn, Repeat, is_in_last_week, nth,
+    occurrences, week_of_month, weekday_name,
+};
 pub use when::{When, add_days, date_of, instant, midnight, next_day};

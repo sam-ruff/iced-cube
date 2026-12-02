@@ -1,5 +1,7 @@
 use iced::Element;
-use iced_cube::data::calendar::{self, Entries, Entry, EntryId, Repeat, Tone, calendar, instant};
+use iced_cube::data::calendar::{
+    self, Entries, Entry, EntryId, MonthlyOn, Repeat, Tone, calendar, instant,
+};
 use jiff::Timestamp;
 use jiff::civil::{date, time};
 use jiff::tz::TimeZone;
@@ -37,6 +39,10 @@ impl Default for Example {
             Entry::all_day(EntryId(4), "Invoices", date(2026, 5, 31), date(2026, 5, 31))
                 .tone(Tone::Destructive)
                 .repeat(Repeat::monthly()),
+            // The last Friday of each month.
+            Entry::new(EntryId(5), "Demo", at(26, 16, 0), at(26, 17, 0))
+                .tone(Tone::Neutral)
+                .repeat(Repeat::monthly().on(MonthlyOn::LastWeekday)),
         ]);
 
         Self {

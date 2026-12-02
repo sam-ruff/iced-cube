@@ -120,7 +120,7 @@ pub use jiff;
 pub use parts::{
     bar_label, day_id, entry_id, is_line, span_label, time_label, weekday_label, when_label,
 };
-pub use repeat::{Ends, Frequency, Repeat};
+pub use repeat::{Ends, Frequency, MonthlyOn, Repeat};
 pub use state::{
     Action, Allow, DOUBLE_CLICK, Event, FOUR_DAYS, Output, SLOT_MINUTES, Selection, State, View,
     default_keymap,

@@ -1049,7 +1049,7 @@ crate::stories! {
     }
     CalendarRepeating => calendar::repeating {
         id: "calendar/repeating", component: "calendar", title: "Repeating entries",
-        description: "Daily, weekly and monthly entries with an interval, a count or an end date. Each one is a single entry that the calendar expands for the period on show.",
+        description: "Daily, weekly and monthly entries with an interval, a count or an end date, one monthly on a day and one on the last Friday. Each one is a single entry that the calendar expands for the period on show.",
         file: "calendar/repeating.rs", height: 480,
     }
     CalendarThemed => calendar::themed {

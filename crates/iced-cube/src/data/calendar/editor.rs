@@ -50,7 +50,8 @@ use jiff::{Timestamp, ToSpan};
 use super::entry::{Draft, Entry, EntryId, Paint, Tone, When, add_days, date_of};
 use super::layout::{DAY_MINUTES, instant_at, minute_on, month_weeks};
 use super::parts::weekday_label;
-use super::repeat::{Ends, Frequency, Repeat};
+use super::repeat::{Ends, Frequency, MonthlyOn, Repeat};
+use super::rules::weekday_name;
 use super::style;
 use crate::forms::select::select;
 use crate::forms::textarea::textarea;
@@ -297,7 +298,11 @@ pub enum Event {
     Date(Field, Date),
     /// Sets the start or end time, in minutes from midnight.
     Time(Field, u16),
+    /// Picks how often the entry repeats. Monthly starts on the start's
+    /// weekday in its week, as [`MonthlyOn::default_for`] says.
     Repeats(Repeats),
+    /// Picks which day of the month a monthly entry falls on.
+    MonthlyOn(MonthlyOn),
     /// The text of the "every" field. Only its digits are kept.
     Interval(String),
     Stops(Stops),
@@ -353,6 +358,9 @@ pub struct State {
     /// after the start's, rather than by picking its date.
     rolled: bool,
     repeats: Repeats,
+    /// Which day of the month a monthly repeat falls on. Kept on or reset
+    /// to a way the start's date allows.
+    on: MonthlyOn,
     interval: String,
     stops: Stops,
     until: Date,
@@ -412,6 +420,7 @@ impl State {
             return form;
         };
         form.repeats = Repeats::of(Some(repeat.frequency()));
+        form.on = repeat.monthly_on();
         form.interval = repeat.every().to_string();
         match repeat.ends() {
             Ends::Never => {}
@@ -449,6 +458,7 @@ impl State {
             opened,
             rolled: false,
             repeats: Repeats::Never,
+            on: MonthlyOn::Day,
             interval: String::from("1"),
             stops: Stops::Never,
             until: start.0.checked_add(1.month()).unwrap_or(start.0),
@@ -498,6 +508,11 @@ impl State {
         self.repeats
     }
 
+    /// Which day of the month a monthly repeat falls on.
+    pub fn monthly_on(&self) -> MonthlyOn {
+        self.on
+    }
+
     /// How many units pass between repeats, at least 1.
     pub fn interval(&self) -> u32 {
         number(&self.interval)
@@ -521,7 +536,11 @@ impl State {
     /// The repeat rule the form describes, or `None` when the entry does
     /// not repeat.
     pub fn repeat(&self) -> Option<Repeat> {
-        let rule = Repeat::new(self.repeats.frequency()?).interval(self.interval());
+        let frequency = self.repeats.frequency()?;
+        let mut rule = Repeat::new(frequency).interval(self.interval());
+        if frequency == Frequency::Monthly {
+            rule = rule.on(self.on);
+        }
         Some(match self.stops {
             Stops::Never => rule,
             Stops::On => rule.until(self.until),
@@ -698,9 +717,17 @@ impl State {
                 self.set(field, (date, minute.min(DAY_MINUTES - 1)));
             }
             Event::Repeats(repeats) => {
+                if repeats == Repeats::Monthly && self.repeats != Repeats::Monthly {
+                    self.on = MonthlyOn::default_for(self.start.0);
+                }
                 self.repeats = repeats;
                 if repeats == Repeats::Never && self.is_picking_until() {
                     self.picker = None;
+                }
+            }
+            Event::MonthlyOn(on) => {
+                if on.fits(self.start.0) {
+                    self.on = on;
                 }
             }
             Event::Interval(text) => self.interval = digits(&text),
@@ -774,6 +801,9 @@ impl State {
             Field::End => self.end = to,
         }
         self.until = self.until.max(self.start.0);
+        if !self.on.fits(self.start.0) {
+            self.on = MonthlyOn::default_for(self.start.0);
+        }
         self.settle(field);
     }
 
@@ -850,7 +880,7 @@ pub enum Part {
     AllDay,
     Starts,
     Ends,
-    /// The repeat menu, and the "every" and "stops" rows under it.
+    /// The repeat menu, and the "every", "on" and "stops" rows under it.
     Repeat,
     Colour,
     Location,
@@ -922,8 +952,11 @@ pub struct Fields<'a, Message> {
     pub starts: Option<Element<'a, Message>>,
     pub ends: Option<Element<'a, Message>>,
     pub repeat: Option<Element<'a, Message>>,
-    /// "Every 2 weeks".
+    /// "Every 2 weeks on Wednesday".
     pub every: Option<Element<'a, Message>>,
+    /// "On the first Wednesday" or "on day 2", only while the entry
+    /// repeats monthly.
+    pub on: Option<Element<'a, Message>>,
     /// "Stops on a date" or "after 6 times".
     pub stops: Option<Element<'a, Message>>,
     pub colour: Option<Element<'a, Message>>,
@@ -940,6 +973,7 @@ impl<Message> std::fmt::Debug for Fields<'_, Message> {
             .field("ends", &self.ends.is_some())
             .field("repeat", &self.repeat.is_some())
             .field("every", &self.every.is_some())
+            .field("on", &self.on.is_some())
             .field("stops", &self.stops.is_some())
             .field("colour", &self.colour.is_some())
             .field("location", &self.location.is_some())
@@ -1079,6 +1113,8 @@ impl<'a, Message: Clone + 'a> Editor<'a, Message> {
             ends: shows(Part::Ends).then(|| moment(state, Field::End, "Ends", &on_event)),
             repeat,
             every: (shows(Part::Repeat) && repeating).then(|| every(state, shortcuts, &on_event)),
+            on: (shows(Part::Repeat) && state.repeats() == Repeats::Monthly)
+                .then(|| monthly_on(state, &on_event)),
             stops: (shows(Part::Repeat) && repeating).then(|| stops(state, shortcuts, &on_event)),
             colour,
             location,
@@ -1187,10 +1223,16 @@ fn repeat_text(state: &State) -> Option<String> {
     let repeats = state.repeats();
     repeats.frequency()?;
     let interval = state.interval();
-    let every = match interval {
+    let mut every = match interval {
         1 => repeats.to_string(),
         _ => format!("Every {interval} {}", repeats.unit(interval)),
     };
+    if repeats == Repeats::Monthly && state.monthly_on() != MonthlyOn::Day {
+        every = format!(
+            "{every} on {}",
+            state.monthly_on().label(state.date(Field::Start))
+        );
+    }
     Some(match state.stops() {
         Stops::Never => every,
         Stops::On => format!("{every}, until {}", day_text(state.until())),
@@ -1250,6 +1292,7 @@ fn shown<'a, Message: 'a>(state: &'a State, without: &[Part]) -> Fields<'a, Mess
             .filter(|_| shows(Part::Repeat))
             .map(|repeat| named("Repeats", value(repeat))),
         every: None,
+        on: None,
         stops: None,
         colour: shows(Part::Colour).then(|| {
             let shown = row![swatch(&colour), value(colour.to_string())]
@@ -1382,6 +1425,7 @@ impl<'a, Message: Clone + 'a> From<Editor<'a, Message>> for Element<'a, Message>
             ends,
             repeat,
             every,
+            on,
             stops,
             colour,
             location,
@@ -1400,7 +1444,7 @@ impl<'a, Message: Clone + 'a> From<Editor<'a, Message>> for Element<'a, Message>
 
         Column::with_children(
             [
-                title, all_day, starts, ends, menus, every, stops, location, notes,
+                title, all_day, starts, ends, menus, every, on, stops, location, notes,
             ]
             .into_iter()
             .flatten(),
@@ -1440,15 +1484,31 @@ fn number_field<'a, Message: Clone + 'a>(
         .into()
 }
 
-/// How many units pass between repeats: "Every 2 weeks".
+/// The words after the "every" field: the unit, and for weekly and
+/// yearly repeats the day they fall on, as "weeks on Wednesday" or "year
+/// on 2 December". Monthly repeats say their day in the "on" row.
+pub fn every_text(repeats: Repeats, interval: u32, start: Date) -> String {
+    let unit = repeats.unit(interval);
+    match repeats {
+        Repeats::Weekly => format!("{unit} on {}", weekday_name(start.weekday())),
+        Repeats::Yearly => format!("{unit} on {}", start.strftime("%-d %B")),
+        _ => unit.to_owned(),
+    }
+}
+
+/// How many units pass between repeats: "Every 2 weeks on Wednesday".
 fn every<'a, Message: Clone + 'a>(
     state: &'a State,
     shortcuts: Shortcuts,
     on_event: &Handler<'a, Message>,
 ) -> Element<'a, Message> {
-    let unit = text(state.repeats().unit(state.interval()))
-        .size(text_size::SM)
-        .wrapping(text::Wrapping::None);
+    let unit = text(every_text(
+        state.repeats(),
+        state.interval(),
+        state.date(Field::Start),
+    ))
+    .size(text_size::SM)
+    .wrapping(text::Wrapping::None);
     row![
         name("Every"),
         number_field(&state.interval, shortcuts, on_event, Event::Interval),
@@ -1457,6 +1517,47 @@ fn every<'a, Message: Clone + 'a>(
     .spacing(space::SM)
     .align_y(Alignment::Center)
     .into()
+}
+
+/// One way a monthly repeat can fall, as the "on" menu names it from the
+/// start's date.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct OnChoice {
+    on: MonthlyOn,
+    start: Date,
+}
+
+impl std::fmt::Display for OnChoice {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.on.label(self.start))
+    }
+}
+
+/// Which day of the month a monthly repeat falls on: "On the first
+/// Wednesday", "the last Wednesday" or "day 2", as the start allows.
+fn monthly_on<'a, Message: Clone + 'a>(
+    state: &'a State,
+    on_event: &Handler<'a, Message>,
+) -> Element<'a, Message> {
+    let start = state.date(Field::Start);
+    let choices: Vec<OnChoice> = MonthlyOn::offered(start)
+        .into_iter()
+        .map(|on| OnChoice { on, start })
+        .collect();
+    let current = OnChoice {
+        on: state.monthly_on(),
+        start,
+    };
+    let handler = on_event.clone();
+    let menu = select(choices, Some(current))
+        .width(Length::Fill)
+        .on_select_maybe(
+            handler.map(|handler| move |choice: OnChoice| handler(Event::MonthlyOn(choice.on))),
+        );
+    row![name("On"), named_menu(menu, "Repeats on")]
+        .spacing(space::SM)
+        .align_y(Alignment::Center)
+        .into()
 }
 
 /// How the repeat stops: never, on a date or after a number of times.
@@ -2057,8 +2158,114 @@ mod tests {
         form.update(Event::Repeats(Repeats::Monthly));
         assert_eq!(
             form.repeat(),
-            Some(Repeat::monthly().interval(2).until(date(2026, 9, 1)))
+            Some(
+                Repeat::monthly()
+                    .on(MonthlyOn::Weekday)
+                    .interval(2)
+                    .until(date(2026, 9, 1))
+            )
         );
+    }
+
+    /// A timed form starting at 09:00 on `day`.
+    fn starting(day: Date) -> State {
+        let start = instant_at(day, 9 * 60, &UTC);
+        let end = instant_at(day, 10 * 60, &UTC);
+        State::new(
+            &Draft {
+                when: When::timed(start, end),
+            },
+            &UTC,
+        )
+    }
+
+    #[test]
+    fn monthly_starts_on_the_weekday_of_the_start_and_can_take_the_day() {
+        // Wednesday 2 December 2026, the first Wednesday.
+        let mut form = starting(date(2026, 12, 2));
+        form.update(Event::Repeats(Repeats::Monthly));
+        assert_eq!(form.monthly_on(), MonthlyOn::Weekday);
+        assert_eq!(
+            form.entry(EntryId(1)).repeat_of(),
+            Some(Repeat::monthly().on(MonthlyOn::Weekday))
+        );
+        form.update(Event::MonthlyOn(MonthlyOn::Day));
+        assert_eq!(form.repeat(), Some(Repeat::monthly()));
+        form.update(Event::MonthlyOn(MonthlyOn::LastWeekday));
+        assert_eq!(form.monthly_on(), MonthlyOn::Day, "not the last Wednesday");
+
+        // Choosing monthly again keeps the choice; other units drop it.
+        form.update(Event::Repeats(Repeats::Monthly));
+        assert_eq!(form.monthly_on(), MonthlyOn::Day);
+        form.update(Event::Repeats(Repeats::Weekly));
+        assert_eq!(form.repeat(), Some(Repeat::weekly()));
+        form.update(Event::Repeats(Repeats::Monthly));
+        assert_eq!(
+            form.monthly_on(),
+            MonthlyOn::Weekday,
+            "fresh from the start"
+        );
+    }
+
+    #[test]
+    fn a_fifth_weekday_starts_on_the_last_and_a_move_resets_what_no_longer_fits() {
+        // Wednesday 30 December 2026, the fifth Wednesday.
+        let mut form = starting(date(2026, 12, 30));
+        form.update(Event::Repeats(Repeats::Monthly));
+        assert_eq!(form.monthly_on(), MonthlyOn::LastWeekday);
+
+        // Moved to the 9th, the last Wednesday no longer fits.
+        form.update(Event::Date(Field::Start, date(2026, 12, 9)));
+        assert_eq!(form.monthly_on(), MonthlyOn::Weekday);
+        form.update(Event::MonthlyOn(MonthlyOn::Day));
+        form.update(Event::Date(Field::Start, date(2026, 12, 30)));
+        assert_eq!(form.monthly_on(), MonthlyOn::Day, "the day always fits");
+    }
+
+    #[test]
+    fn an_entry_on_a_weekday_of_the_month_fills_the_form() {
+        // Wednesday 24 February 2027, the last Wednesday.
+        let start = instant_at(date(2027, 2, 24), 9 * 60, &UTC);
+        let end = instant_at(date(2027, 2, 24), 10 * 60, &UTC);
+        let entry = Entry::new(EntryId(4), "Retro", start, end)
+            .repeat(Repeat::monthly().on(MonthlyOn::LastWeekday).count(6));
+        let form = State::edit(&entry, &UTC);
+        assert_eq!(form.monthly_on(), MonthlyOn::LastWeekday);
+        assert_eq!(form.entry(EntryId(9)), entry);
+        assert_eq!(
+            repeat_text(&form).as_deref(),
+            Some("Monthly on the last Wednesday, 6 times")
+        );
+    }
+
+    #[test]
+    fn the_every_row_says_the_day_a_weekly_or_yearly_repeat_falls_on() {
+        let start = date(2026, 12, 2);
+        assert_eq!(every_text(Repeats::Weekly, 1, start), "week on Wednesday");
+        assert_eq!(every_text(Repeats::Weekly, 2, start), "weeks on Wednesday");
+        assert_eq!(every_text(Repeats::Yearly, 1, start), "year on 2 December");
+        assert_eq!(every_text(Repeats::Yearly, 3, start), "years on 2 December");
+        assert_eq!(every_text(Repeats::Monthly, 2, start), "months");
+        assert_eq!(every_text(Repeats::Daily, 1, start), "day");
+    }
+
+    #[test]
+    fn the_on_row_shows_only_while_monthly() {
+        let mut form = starting(date(2026, 12, 2));
+        let shown = |form: &State| editor::<()>(form).on_event(|_| ()).fields().on.is_some();
+        assert!(!shown(&form));
+        form.update(Event::Repeats(Repeats::Weekly));
+        assert!(!shown(&form));
+        form.update(Event::Repeats(Repeats::Monthly));
+        assert!(shown(&form));
+        assert!(
+            editor::<()>(&form)
+                .without(Part::Repeat)
+                .fields()
+                .on
+                .is_none()
+        );
+        assert!(editor::<()>(&form).read_only(true).fields().on.is_none());
     }
 
     #[test]
