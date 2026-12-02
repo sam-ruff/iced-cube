@@ -395,7 +395,7 @@ fn a_repeat_stops_on_a_date_picked_in_the_form() {
     assert_shows(&gallery, &["Weekly"]);
     step(&mut gallery, |ui| {
         scroll_down_from(ui, "Starts");
-        for label in ["On a date", "Thu 30 Jul 2026", "week"] {
+        for label in ["On a date", "Thu 30 Jul 2026", "week on Tuesday"] {
             assert!(ui.find(label).is_ok(), "{label}");
         }
     });
