@@ -1,3 +1,17 @@
+## [0.0.27](https://github.com/sam-ruff/iced-cube/compare/v0.0.26...v0.0.27) (2026-12-02)
+
+### Features
+
+* **calendar:** repeat monthly on the nth or last weekday, and say the day a weekly or yearly rule falls on ([b19ae08](https://github.com/sam-ruff/iced-cube/commit/b19ae08b077cf0a98c2cc6753a45e0b59ec4671b))
+* **dialog:** add a header action beside the close button ([250a49f](https://github.com/sam-ruff/iced-cube/commit/250a49fa039a9e4befc7e459096982c0a67add46))
+* **rich-text-editor:** a read-only mode for showing formatted text with links that open on a click ([6bdd3bf](https://github.com/sam-ruff/iced-cube/commit/6bdd3bf24b8956fc421064b53e90fab511162a97))
+* **rich-text-editor:** read and write Markdown ([1244f43](https://github.com/sam-ruff/iced-cube/commit/1244f436b74f22c9d7036554adad2a8a58a5e9ed))
+
+### Bug Fixes
+
+* **calendar:** keep a weekday rule's first occurrence on the entry's start ([89b8f1a](https://github.com/sam-ruff/iced-cube/commit/89b8f1a9235d99a9ace16c88b928d5e1b6a90b08))
+* **dialog:** line the close button up with the header action ([e676517](https://github.com/sam-ruff/iced-cube/commit/e6765179414eb405fb7ae53e1431dda75af18bac))
+
 ## [0.0.26](https://github.com/sam-ruff/iced-cube/compare/v0.0.25...v0.0.26) (2026-12-01)
 
 ### Features
