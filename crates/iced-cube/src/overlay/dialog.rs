@@ -223,6 +223,7 @@ pub struct Dialog<'a, Message> {
     description: Option<text::Fragment<'a>>,
     body: Option<Element<'a, Message>>,
     actions: Vec<Element<'a, Message>>,
+    header_action: Option<Element<'a, Message>>,
     on_dismiss: Option<Message>,
     on_confirm: Option<Message>,
     dismiss_on_escape: bool,
@@ -245,6 +246,7 @@ impl<Message> std::fmt::Debug for Dialog<'_, Message> {
             .field("title", &self.title)
             .field("description", &self.description)
             .field("actions", &self.actions.len())
+            .field("header_action", &self.header_action.is_some())
             .field("dismiss_on_escape", &self.dismiss_on_escape)
             .field("dismiss_on_scrim", &self.dismiss_on_scrim)
             .field("close_button", &self.close_button)
@@ -266,6 +268,7 @@ pub fn dialog<'a, Message>(base: impl Into<Element<'a, Message>>) -> Dialog<'a, 
         description: None,
         body: None,
         actions: Vec::new(),
+        header_action: None,
         on_dismiss: None,
         on_confirm: None,
         dismiss_on_escape: true,
@@ -309,6 +312,14 @@ impl<'a, Message> Dialog<'a, Message> {
     /// on the right. Add the main action last.
     pub fn action(mut self, action: impl Into<Element<'a, Message>>) -> Self {
         self.actions.push(action.into());
+        self
+    }
+
+    /// A control in the header, on the title's line and just left of the
+    /// close button, such as an icon button that expands the dialog. The
+    /// title wraps before it rather than running underneath.
+    pub fn header_action(mut self, action: impl Into<Element<'a, Message>>) -> Self {
+        self.header_action = Some(action.into());
         self
     }
 
@@ -401,6 +412,7 @@ impl<'a, Message: Clone + 'a> From<Dialog<'a, Message>> for Element<'a, Message>
             description,
             body,
             actions,
+            header_action,
             on_dismiss,
             on_confirm,
             dismiss_on_escape,
@@ -430,8 +442,11 @@ impl<'a, Message: Clone + 'a> From<Dialog<'a, Message>> for Element<'a, Message>
             #[cfg(feature = "icedwright")]
             let about = description.clone();
             let surface = surface(
-                title,
-                description,
+                Header {
+                    title,
+                    description,
+                    action: header_action,
+                },
                 body,
                 actions,
                 close_button.then(|| on_dismiss.clone()),
@@ -504,18 +519,46 @@ fn annotate_surface<'a, Message: 'a>(
     }
 }
 
-fn surface<'a, Message: Clone + 'a>(
+/// What the dialog draws above its body.
+struct Header<'a, Message> {
     title: Option<text::Fragment<'a>>,
     description: Option<text::Fragment<'a>>,
+    action: Option<Element<'a, Message>>,
+}
+
+fn surface<'a, Message: Clone + 'a>(
+    header: Header<'a, Message>,
     body: Option<Element<'a, Message>>,
     actions: Vec<Element<'a, Message>>,
     close: Option<Option<Message>>,
     max: Bounds,
     id: widget::Id,
 ) -> Element<'a, Message> {
+    let Header {
+        title,
+        description,
+        action,
+    } = header;
     let mut header = column![].spacing(space::XS);
-    if let Some(title) = title {
-        header = header.push(heading(title, text_size::LG));
+    let title: Option<Element<'a, Message>> =
+        title.map(|title| heading(title, text_size::LG).into());
+    match (title, action) {
+        (Some(title), Some(action)) => {
+            header = header.push(
+                row![container(title).width(Length::Fill), action]
+                    .spacing(space::SM)
+                    .align_y(Alignment::Center),
+            );
+        }
+        (Some(title), None) => header = header.push(title),
+        (None, Some(action)) => {
+            header = header.push(
+                container(action)
+                    .width(Length::Fill)
+                    .align_x(Alignment::End),
+            );
+        }
+        (None, None) => {}
     }
     if let Some(description) = description {
         header = header.push(supporting(description));
@@ -1945,6 +1988,14 @@ mod tests {
         assert_eq!(d.id, DEFAULT_ID);
         assert_eq!(d.keymap, default_keymap());
         assert!(d.pass_through.is_empty());
+        assert!(d.header_action.is_none());
+    }
+
+    #[test]
+    fn a_header_action_is_kept_until_the_dialog_is_built() {
+        let d = dialog::<u8>(text("Base")).header_action(text("Expand"));
+        assert!(d.header_action.is_some());
+        assert!(format!("{d:?}").contains("header_action: true"));
     }
 
     #[test]

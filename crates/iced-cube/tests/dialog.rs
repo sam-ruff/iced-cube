@@ -21,6 +21,7 @@ enum Message {
     Email(String),
     Search(String),
     Delete,
+    Expand,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -175,6 +176,71 @@ fn close_button_dismisses_and_can_be_hidden() -> Result<(), iced_test::Error> {
         ..OPEN
     }));
     assert!(ui.find(CLOSE_BUTTON_ID).is_err());
+    Ok(())
+}
+
+const EXPAND: &str = "expand";
+
+fn with_header_action(title: bool, close: bool) -> Element<'static, Message> {
+    let expand = iced_cube::icon_button::icon_button(iced_cube::lucide!(Maximize2))
+        .label("Expand")
+        .id(widget::Id::new(EXPAND))
+        .on_press(Message::Expand);
+    let mut built = dialog(base())
+        .open(true)
+        .header_action(expand)
+        .action(button("Save").on_press(Message::Save))
+        .on_dismiss(Message::Dismiss)
+        .close_button(close);
+    if title {
+        built = built.title("Edit profile");
+    }
+    built.into()
+}
+
+#[test]
+fn a_header_action_is_pressed_and_sits_between_the_title_and_the_close_button()
+-> Result<(), iced_test::Error> {
+    let mut ui = simulator(with_header_action(true, true));
+    let title = ui.find("Edit profile")?.bounds();
+    let action = ui.find(widget::Id::new(EXPAND))?.bounds();
+    let close = ui.find(CLOSE_BUTTON_ID)?.bounds();
+    assert!(
+        action.x >= title.x + title.width,
+        "the action is right of the title"
+    );
+    assert!(
+        action.x + action.width <= close.x,
+        "the action is left of the close button"
+    );
+    assert!(
+        (action.center_y() - title.center_y()).abs() < 1.0,
+        "the action is centred on the title's line"
+    );
+
+    ui.click(widget::Id::new(EXPAND))?;
+    assert_eq!(messages(ui), vec![Message::Expand]);
+    Ok(())
+}
+
+#[test]
+fn a_header_action_works_without_a_title_or_a_close_button() -> Result<(), iced_test::Error> {
+    let mut titled = simulator(with_header_action(true, false));
+    let beside_a_title = titled.find(widget::Id::new(EXPAND))?.bounds();
+
+    let mut ui = simulator(with_header_action(false, false));
+    assert!(ui.find(CLOSE_BUTTON_ID).is_err());
+    let action = ui.find(widget::Id::new(EXPAND))?.bounds();
+    assert!(
+        (action.x + action.width - (beside_a_title.x + beside_a_title.width)).abs() < 1.0,
+        "the action keeps to the right edge of the content: {action:?} {beside_a_title:?}"
+    );
+    assert!(
+        (action.y - beside_a_title.y).abs() < 1.0,
+        "the action keeps to the top of the content: {action:?} {beside_a_title:?}"
+    );
+    ui.click(widget::Id::new(EXPAND))?;
+    assert_eq!(messages(ui), vec![Message::Expand]);
     Ok(())
 }
 

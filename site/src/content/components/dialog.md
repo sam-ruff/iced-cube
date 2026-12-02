@@ -10,7 +10,7 @@ imports: |
 keywords: [modal, alert dialog, confirm, popup, sections, two columns]
 related: [button, icon-button, toast, scroll-area]
 hero: dialog/default
-stories: [dialog/default, dialog/form, dialog/destructive, dialog/long, dialog/sections]
+stories: [dialog/default, dialog/form, dialog/destructive, dialog/long, dialog/sections, dialog/header-action]
 api:
   - name: "dialog(base)"
     description: "Wraps the content the dialog opens over. The dialog stays closed until .open(true)."
@@ -30,6 +30,8 @@ api:
     description: "Turns either way of dismissing off. Both default to true."
   - name: ".close_button(bool)"
     description: "Shows or hides the close button in the top right corner. Defaults to true."
+  - name: ".header_action(element)"
+    description: "A control on the title's line, just left of the close button, such as an icon button that expands the dialog. The title wraps before it rather than running underneath."
   - name: ".size(Size) / .width(pixels)"
     description: "The maximum width: Sm (384), Md (512, the default) or Lg (640). The dialog shrinks to fit smaller windows."
   - name: ".max_height(pixels)"

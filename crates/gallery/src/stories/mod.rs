@@ -752,6 +752,11 @@ crate::stories! {
         description: "A large dialog with headed sections, two of them side by side. Below the breakpoint they stack in one column, and the body scrolls when they no longer fit.",
         file: "dialog/sections.rs", height: 480, edge: true,
     }
+    DialogHeaderAction => dialog::header_action {
+        id: "dialog/header-action", component: "dialog", title: "Header action",
+        description: "An icon button in the header, beside the close button, that widens the dialog and narrows it again.",
+        file: "dialog/header_action.rs", height: 360, edge: true,
+    }
     PopoverSettings => popover::settings {
         id: "popover/settings", component: "popover", title: "Settings form",
         description: "A small form in a popover that closes on Escape or a click outside.",
