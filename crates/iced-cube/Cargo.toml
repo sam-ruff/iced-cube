@@ -167,7 +167,7 @@ property-grid = [
 ]
 virtual-list = ["iced/advanced", "context-menu", "scroll-area"]
 log-viewer = ["virtual-list", "button", "context-menu", "icon-button", "input", "toggle-group"]
-rich-text-editor = ["iced/advanced", "input", "dep:unicode-segmentation"]
+rich-text-editor = ["iced/advanced", "input", "dep:unicode-segmentation", "dep:pulldown-cmark"]
 selectable-text = ["iced/advanced"]
 timeline = ["iced/advanced"]
 image-compare = ["iced/advanced", "iced/image-without-codecs"]
@@ -202,6 +202,7 @@ icedwright-semantics = { version = "=0.0.3", optional = true }
 jiff = { version = "1.0.1", features = ["js"], optional = true }
 lucide-static-svg = "=1.48.0"
 num-traits = { version = "0.2.19", optional = true }
+pulldown-cmark = { version = "0.13.6", default-features = false, optional = true }
 serde_json = { version = "1.0.154", optional = true, features = ["preserve_order"] }
 unicode-segmentation = { version = "1.13.3", optional = true }
 

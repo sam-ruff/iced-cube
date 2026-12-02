@@ -14,6 +14,8 @@ stories: [rich-text-editor/compose, rich-text-editor/shortcuts, rich-text-editor
 api:
   - name: "Content::new() / Content::with_text(text) / Content::with_html(html)"
     description: "The document, selection and undo history your app owns. with_html reads a saved draft or a reply; unknown elements keep their text and scripts are dropped."
+  - name: "Content::with_markdown(markdown) / content.markdown()"
+    description: "Reads and writes the document as Markdown, one line per line of text, for notes kept or sent as plain text. Emphasis Markdown cannot mark next to punctuation is written as inline HTML."
   - name: "content.perform(action)"
     description: "Applies an Action from the editor, the formatting toolbar or your own code. Every change, formatting included, can be undone."
   - name: "content.html() / content.plain_text() / content.text()"
@@ -56,6 +58,8 @@ The editor shows formatting as it will look: no marks or tags appear in the text
 Your app owns a `Content` and applies each `Action` it receives, as with the [textarea](../textarea/). The content keeps the undo history too, so a format applied from the [formatting toolbar](../formatting-toolbar/) or from your own code is undone like typing. Typing undoes a word at a time.
 
 For mail, send `content.html()` as the HTML part and `content.plain_text()` as the plain-text alternative: bold becomes `*bold*`, italic and underline `_text_`, links are followed by their address and list items keep a `- ` or their number. `Content::with_html` reads the same HTML back for drafts, and reads what other mail clients write closely enough to keep their formatting. The output is a small, safe subset: only `http`, `https` and `mailto` links survive, and every other attribute is dropped.
+
+Where the text is stored or sent as plain text, such as notes in a database or a command line tool, use `content.markdown()` and `Content::with_markdown`. Each line of the document is a line of Markdown: `**bold**`, `*italic*`, `~~struck~~`, `<u>underlined</u>`, `[text](address)`, `- ` and `1. ` lists and `> ` quotes. A line all in the huge size is a `#` heading and one all in the large size a `##` heading; other sizes are written as normal text. Text that would read as Markdown, such as `*` or a leading `1999.`, is escaped, so plain text comes back exactly as it went in. Markdown written elsewhere keeps what the editor can show, and code, images and tables keep their text.
 
 The shortcuts are the same `Shortcut` set the [input](../input/) and textarea take, with the formatting chords added. Turn one off with `.shortcuts(Shortcuts::all().without(Shortcut::Bold))`, or all of them with `Shortcuts::none()`; their keys then reach your app, as the shortcuts example shows. Ctrl+K sends `Action::RequestLink`, which the formatting toolbar turns into its address field.
 

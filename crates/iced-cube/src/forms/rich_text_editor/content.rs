@@ -6,7 +6,7 @@ use std::sync::Arc;
 use super::document::{
     BlockKind, Document, Mark, Position, Selection, Size, Style, normalise_link,
 };
-use super::{html, plain, snapshot};
+use super::{html, markdown, plain, snapshot};
 use crate::editing::{self, History};
 
 /// Where a motion moves the caret.
@@ -158,6 +158,13 @@ impl Content {
         Self::with_document(html::from_html(html))
     }
 
+    /// Markdown, such as notes kept as plain text, read with
+    /// [`markdown::from_markdown`]. Each line becomes a line of the
+    /// document.
+    pub fn with_markdown(markdown: &str) -> Self {
+        Self::with_document(markdown::from_markdown(markdown))
+    }
+
     pub fn with_document(document: Document) -> Self {
         Self {
             snapshot: snapshot::encode(&document),
@@ -193,6 +200,13 @@ impl Content {
     /// The document as an HTML fragment, see [`html::to_html`].
     pub fn html(&self) -> String {
         html::to_html(&self.document)
+    }
+
+    /// The document as Markdown, one line per block, see
+    /// [`markdown::to_markdown`]. [`Content::with_markdown`] reads it back
+    /// as the same document.
+    pub fn markdown(&self) -> String {
+        markdown::to_markdown(&self.document)
     }
 
     /// The plain-text alternative, see [`plain::to_plain`].

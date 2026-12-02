@@ -7,6 +7,8 @@
 //! toolbar, a shortcut or the app is undone like typing. Read it back as
 //! HTML with [`Content::html`] and as the plain-text alternative with
 //! [`Content::plain_text`], and load a draft with [`Content::with_html`].
+//! Where the text is kept or sent as plain text, read and write it as
+//! Markdown with [`Content::markdown`] and [`Content::with_markdown`].
 //!
 //! The editor handles the usual keys: arrows, Home, End, Page Up and Page
 //! Down (with Shift to select and Ctrl, or Alt on macOS, to move by word),
@@ -59,6 +61,7 @@ mod content;
 pub mod document;
 pub mod html;
 mod layout;
+pub mod markdown;
 pub mod plain;
 mod snapshot;
 mod widget;
