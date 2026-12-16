@@ -200,6 +200,48 @@ fn a_month_shows_its_entries_and_a_press_selects_one() {
 }
 
 #[test]
+fn a_skipped_occurrence_is_not_drawn_and_the_others_are() {
+    let weekly = Entry::new(EntryId(6), "Review", at(3, 11, 0), at(3, 12, 0))
+        .repeat(Repeat::weekly())
+        .skip(1);
+    let mut state = state(View::Month);
+    let _ = state.update(Event::Insert(weekly));
+    let starts = |state: &State| -> Vec<Timestamp> {
+        state
+            .entries()
+            .occurrences(at(1, 0, 0), at(30, 0, 0))
+            .into_iter()
+            .filter(|occurrence| occurrence.entry == EntryId(6))
+            .map(|occurrence| occurrence.start)
+            .collect()
+    };
+    assert_eq!(
+        starts(&state),
+        vec![at(3, 11, 0), at(17, 11, 0), at(24, 11, 0)]
+    );
+
+    let _ = state.update(Event::Show(View::Day));
+    let _ = state.update(Event::GoTo(date(2026, 11, 10)));
+    let _ = drive(&mut state, DESKTOP, |ui| {
+        assert!(shows(ui, "Tuesday 10 November 2026"));
+        assert!(!shows(ui, "Review"), "the skipped occurrence");
+    });
+
+    let _ = state.update(Event::GoTo(date(2026, 11, 17)));
+    let (events, _) = drive(&mut state, DESKTOP, |ui| {
+        assert!(shows(ui, "Tuesday 17 November 2026"));
+        let _ = ui.click("Review");
+    });
+    assert_eq!(
+        events,
+        vec![Event::Press(Selection::Entry {
+            entry: EntryId(6),
+            start: at(17, 11, 0),
+        })]
+    );
+}
+
+#[test]
 fn pressing_a_day_selects_it_and_pressing_it_again_asks_for_an_entry() {
     let mut state = state(View::Month);
     let day = date(2026, 11, 25);

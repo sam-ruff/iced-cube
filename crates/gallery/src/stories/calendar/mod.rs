@@ -9,6 +9,7 @@ pub mod month;
 pub mod read_only;
 pub mod reminders;
 pub mod repeating;
+pub mod skipping;
 pub mod status;
 pub mod themed;
 pub mod triggers;

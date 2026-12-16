@@ -1062,6 +1062,11 @@ crate::stories! {
         description: "Daily, weekly and monthly entries with an interval, a count or an end date, one monthly on a day and one on the last Friday. Each one is a single entry that the calendar expands for the period on show.",
         file: "calendar/repeating.rs", height: 480,
     }
+    CalendarSkipping => calendar::skipping {
+        id: "calendar/skipping", component: "calendar", title: "Skipping one occurrence",
+        description: "Two weekly entries, each with one occurrence left out: the Review misses Tuesday 16 June and the Demo misses Friday 12 June. Select an occurrence and skip it with the app's own button. The rest of the series stays, and a skipped one still counts towards a repeat that ends after a number of times.",
+        file: "calendar/skipping.rs", height: 480,
+    }
     CalendarThemed => calendar::themed {
         id: "calendar/themed", component: "calendar", title: "Custom theme",
         description: "The same calendar under a brand palette built with theme::Config. Today, the selection, the lines and each entry tone all follow the theme; switch views to see the rest.",

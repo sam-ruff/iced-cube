@@ -517,6 +517,20 @@ fn a_week_on_a_phone_shows_one_day_at_full_width() {
 }
 
 #[test]
+fn the_skipping_controls_wrap_onto_a_phone() {
+    let gallery = open("calendar/skipping");
+    let mut ui = render_tall(&gallery);
+    for label in [
+        "Select an occurrence, then:",
+        "Skip this one",
+        "Restore all",
+        "June 2026",
+    ] {
+        assert!(inside(&mut ui, label), "{label}");
+    }
+}
+
+#[test]
 fn reminder_cards_wrap_their_buttons_on_a_phone() {
     let gallery = open("calendar/missed");
     let mut ui = render_tall(&gallery);

@@ -1865,6 +1865,24 @@ mod tests {
     }
 
     #[test]
+    fn saving_keeps_the_skipped_occurrences_until_the_repeat_steps_differently() {
+        let entry = Entry::new(EntryId(4), "Review", at(15, 0), at(16, 0))
+            .repeat(Repeat::weekly())
+            .skip(2);
+        let mut form = State::edit(&entry, &UTC);
+        form.update(Event::Title(String::from("Planning")));
+        form.update(Event::Stops(Stops::After));
+        assert!(form.entry(EntryId(99)).skips(2));
+
+        form.update(Event::Interval(String::from("2")));
+        assert!(form.entry(EntryId(99)).skipped_of().is_empty());
+
+        let mut form = State::edit(&entry, &UTC);
+        form.update(Event::Repeats(Repeats::Never));
+        assert!(form.entry(EntryId(99)).skipped_of().is_empty());
+    }
+
+    #[test]
     fn a_blank_title_is_saved_as_untitled_and_a_new_entry_takes_the_id_given() {
         let mut form = timed();
         form.update(Event::Title(String::from("   ")));

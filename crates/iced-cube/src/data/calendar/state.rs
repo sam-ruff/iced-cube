@@ -8,8 +8,9 @@ use jiff::civil::{Date, Weekday};
 use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp, ToSpan};
 
-use super::entry::{Change, Changed, Draft, Entries, Entry, EntryId, When, add_days};
+use super::entry::{Change, Changed, Draft, Entries, Entry, EntryId, Occurrence, When, add_days};
 use super::layout::{self, DAY_MINUTES, instant_at};
+use super::repeat;
 use crate::keys::{self, Chord, Keymap};
 
 /// How long an entry asked for by pressing a time slot is.
@@ -463,6 +464,17 @@ impl State {
         }
     }
 
+    /// The selected occurrence, if an entry is selected: which of a
+    /// repeating entry's occurrences the user means, with the `index`
+    /// that [`Entry::skip`] takes.
+    pub fn selected_occurrence(&self) -> Option<Occurrence> {
+        let Selection::Entry { entry, start } = self.selection? else {
+            return None;
+        };
+        let entry = self.entries.get(entry)?;
+        repeat::occurrence_at(entry, self.entries.time_zone(), start)
+    }
+
     /// The day the selection is on, if anything is selected.
     pub fn selected_day(&self) -> Option<Date> {
         Some(match self.selection? {
@@ -734,7 +746,25 @@ impl State {
                 start: to,
             });
         }
+        self.deselect_what_no_longer_happens();
         Some(report(changed))
+    }
+
+    /// A selected occurrence that its entry now skips is no longer drawn,
+    /// so its day is selected in its place and no key acts on the series.
+    fn deselect_what_no_longer_happens(&mut self) {
+        let Some(Selection::Entry { entry, start }) = self.selection else {
+            return;
+        };
+        let Some(held) = self.entries.get(entry) else {
+            return;
+        };
+        let skipped = held.repeat_of().is_some()
+            && repeat::occurrence_at(held, self.entries.time_zone(), start).is_none()
+            && !held.skipped_of().is_empty();
+        if skipped {
+            self.selection = Some(Selection::Day(self.entries.date_of(start)));
+        }
     }
 
     fn remove(&mut self, id: EntryId) -> Option<Output> {
@@ -1381,6 +1411,40 @@ mod tests {
                 entry: EntryId(1),
                 start: at(19, 9)
             })
+        );
+    }
+
+    #[test]
+    fn the_selected_occurrence_is_the_one_pressed_with_its_number_in_the_series() {
+        let weekly = meeting(4, 5, 11).repeat(Repeat::weekly());
+        let mut state = state();
+        let _ = state.update(Event::Insert(weekly.clone()));
+        assert_eq!(state.selected_occurrence(), None);
+        let _ = state.update(Event::Press(Selection::Day(today())));
+        assert_eq!(state.selected_occurrence(), None, "a day is no occurrence");
+
+        let _ = state.update(Event::Press(entry(4, 19, 11)));
+        let picked = state.selected_occurrence();
+        assert_eq!(
+            picked.map(|occurrence| (occurrence.entry, occurrence.index, occurrence.start)),
+            Some((EntryId(4), 2, at(19, 11)))
+        );
+
+        // Skipping it from the app leaves nothing there to act on: its
+        // day is selected, so Delete and Enter do not reach the series.
+        let _ = state.update(Event::Insert(weekly.skip(2)));
+        assert_eq!(state.selected_occurrence(), None);
+        assert_eq!(state.selected_entry(), None);
+        assert_eq!(state.selection(), Some(Selection::Day(today())));
+        assert_eq!(Action::Remove.event(&state), None);
+
+        let _ = state.update(Event::Press(entry(1, 19, 9)));
+        assert_eq!(
+            state
+                .selected_occurrence()
+                .map(|occurrence| occurrence.index),
+            Some(0),
+            "an entry that does not repeat"
         );
     }
 

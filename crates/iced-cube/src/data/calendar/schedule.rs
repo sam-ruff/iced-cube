@@ -775,15 +775,20 @@ impl<K: Clone> Scheduler<K> {
         }
     }
 
-    /// The snoozes that have run out, for entries that still exist.
+    /// The snoozes that have run out, for occurrences that still happen.
     fn wake(&mut self, entries: &Entries, now: Timestamp) -> Vec<Fired<K>> {
         let (awake, asleep): (Vec<_>, Vec<_>) = std::mem::take(&mut self.snoozed)
             .into_iter()
             .partition(|snooze| snooze.until <= now);
         self.snoozed = asleep;
+        let still_happens = |snooze: &Snooze<K>| {
+            entries.get(snooze.entry).is_some_and(|entry| {
+                super::repeat::occurrence_at(entry, entries.time_zone(), snooze.start).is_some()
+            })
+        };
         awake
             .into_iter()
-            .filter(|snooze| entries.get(snooze.entry).is_some())
+            .filter(still_happens)
             .map(|snooze| Fired {
                 trigger: snooze.trigger,
                 entry: snooze.entry,
@@ -867,6 +872,7 @@ pub fn clock() -> Subscription<Timestamp> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::data::calendar::entry::When;
     use crate::data::calendar::repeat::Repeat;
     use jiff::civil::date;
     use jiff::tz::TimeZone;
@@ -1372,6 +1378,36 @@ mod tests {
         let _ = entries.remove(EntryId(1));
         assert!(scheduler.poll(&entries, at(8, 50)).is_empty());
         assert!(scheduler.snoozed().is_empty());
+    }
+
+    #[test]
+    fn a_snooze_for_an_occurrence_since_skipped_or_moved_is_dropped() {
+        let weekly = meeting(1).repeat(Repeat::weekly());
+        for changed in [
+            weekly.clone().skip(0),
+            weekly
+                .clone()
+                .rescheduled(When::timed(at(11, 0), at(12, 0))),
+        ] {
+            let mut entries = Entries::utc().with([weekly.clone()]);
+            let mut scheduler = Scheduler::new().with(soon()).resume_from(at(8, 0));
+            let fired = scheduler.poll(&entries, at(8, 45));
+            assert!(scheduler.snooze(&fired[0], at(8, 50)));
+            let _ = entries.insert(changed);
+            assert!(scheduler.poll(&entries, at(8, 50)).is_empty());
+            assert!(scheduler.snoozed().is_empty());
+        }
+    }
+
+    #[test]
+    fn a_skipped_occurrence_sets_off_no_trigger_and_the_next_one_does() {
+        let weekly = meeting(1).repeat(Repeat::weekly()).skip(0);
+        let entries = Entries::utc().with([weekly]);
+        let mut scheduler = Scheduler::new().with(soon()).resume_from(at(8, 0));
+        assert!(scheduler.poll(&entries, at(8, 45)).is_empty());
+        assert_eq!(scheduler.next_due(&entries, at(8, 45)), Some(on(10, 8, 45)));
+        let fired = scheduler.poll(&entries, on(10, 8, 45));
+        assert_eq!(keys(&fired), vec![Key::Soon]);
     }
 
     #[test]

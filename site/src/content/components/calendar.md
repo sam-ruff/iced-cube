@@ -11,7 +11,7 @@ imports: |
 keywords: [events, schedule, scheduler, reminders, alarm, agenda, month, week, date, appointment]
 related: [toast, data-table, dialog, scroll-area]
 hero: calendar/month
-stories: [calendar/month, calendar/week, calendar/agenda, calendar/year, calendar/create, calendar/confirm, calendar/status, calendar/colours, calendar/form, calendar/viewing, calendar/read-only, calendar/repeating, calendar/themed, calendar/keyboard, calendar/reminders, calendar/missed, calendar/triggers]
+stories: [calendar/month, calendar/week, calendar/agenda, calendar/year, calendar/create, calendar/confirm, calendar/status, calendar/colours, calendar/form, calendar/viewing, calendar/read-only, calendar/repeating, calendar/skipping, calendar/themed, calendar/keyboard, calendar/reminders, calendar/missed, calendar/triggers]
 api:
   - name: "State::new(today) / State::at(now, entries)"
     description: "A calendar showing the month of today. The calendar never reads the clock, so today's date, or the current time for the now line, is passed in."
@@ -47,6 +47,10 @@ api:
     description: "Which day of the month a monthly entry falls on: MonthlyOn::Day (the default, such as the 2nd), MonthlyOn::Weekday (such as the first Wednesday) or MonthlyOn::LastWeekday (such as the last Friday). The day, week and weekday come from the entry's first date."
   - name: "MonthlyOn::offered(date) / MonthlyOn::default_for(date) / on.fits(date) / on.label(date)"
     description: "The ways a monthly entry starting on a date can fall, the one a new monthly repeat takes, whether one fits, and how to say it (\"the first Wednesday\", \"the last Wednesday\", \"day 2\")."
+  - name: ".skip(index) / .skipping(indices) / skipped_of() / skips(index)"
+    description: "Leaves out occurrences of a repeating entry, counted from the first as 0. A skipped occurrence is not drawn and sets off no trigger, and still counts towards .count(n)."
+  - name: "state.selected_occurrence() / repeat::occurrence_at(&entry, &time_zone, start)"
+    description: "The occurrence that is selected, or the one starting at an instant, with the index that .skip takes. None when no entry is selected, when nothing starts then, or when the entry skips that occurrence."
   - name: "state.update(Event)"
     description: "Applies an event and returns an Output: Selected, Opened, Requested, Changed or Viewed."
   - name: "Event::Press(Selection)"
@@ -201,7 +205,11 @@ A calendar with no `.on_event` at all is a picture: it shows the entries and res
 
 ## Repeating entries
 
-A repeating entry is one entry with a rule. Occurrences are counted from the first, so an entry on the 31st that repeats monthly uses the last day of shorter months and returns to the 31st afterwards, and a timed entry keeps its local time when the clocks change. Dragging one occurrence moves the whole series by the same amount, and resizing one by either edge makes every occurrence that length. A monthly entry can instead fall on a weekday of the month, such as the first Wednesday or the last Friday, with `Repeat::monthly().on(MonthlyOn::Weekday)` or `MonthlyOn::LastWeekday`; the week and weekday come from its first date, so dragging the series moves them too. There is no way to skip or move a single occurrence.
+A repeating entry is one entry with a rule. Occurrences are counted from the first, so an entry on the 31st that repeats monthly uses the last day of shorter months and returns to the 31st afterwards, and a timed entry keeps its local time when the clocks change. Dragging one occurrence moves the whole series by the same amount, and resizing one by either edge makes every occurrence that length. A monthly entry can instead fall on a weekday of the month, such as the first Wednesday or the last Friday, with `Repeat::monthly().on(MonthlyOn::Weekday)` or `MonthlyOn::LastWeekday`; the week and weekday come from its first date, so dragging the series moves them too. There is no way to move a single occurrence.
+
+An occurrence can be left out with `.skip(index)`, counting the first as 0, and any number of them can be. A skipped occurrence is not drawn in any view and sets off no trigger, and it still counts towards a repeat that ends after a number of times, so four Fridays with one skipped are three. `state.selected_occurrence()` gives the occurrence the user selected with its `index`, which is how the "Skipping one occurrence" example skips the one that was pressed. When the selected occurrence is skipped, its day is selected in its place.
+
+The numbers follow the rule's steps. They stay when the series is dragged, given an end, or moved to another day of the month. They are forgotten when the frequency or the interval changes or the entry stops repeating, whether through the entry form or `.repeat(...)`. `.skipping([])` brings every occurrence back.
 
 The rules live in `calendar::rules`, which uses only `jiff` and works on a `When` and a `Repeat` rather than an entry, so other code in the app can list the same occurrences the window shows.
 

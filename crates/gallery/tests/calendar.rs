@@ -7,6 +7,7 @@ use gallery::{FONT, FONT_FILES, Gallery, ThemeChoice};
 use iced::keyboard::key::Named;
 use iced::{Event as Input, Point, Size, mouse};
 use iced_cube::data::calendar::editor::notes_id;
+use iced_test::selector::{Candidate, Target};
 use iced_test::simulator::Simulator;
 
 /// A docs preview on a desktop.
@@ -458,6 +459,49 @@ fn a_shared_entry_is_shown_as_text_and_closes() {
     open_entry(&mut gallery, "Design review");
     assert_shows(&gallery, &["Shared calendar", "Close"]);
     assert_hides(&gallery, &["Room 4", "Add a title", "Where"]);
+}
+
+/// How many times the text `label` is drawn.
+fn count(gallery: &Gallery, label: &str) -> usize {
+    let mut seen = 0;
+    let counting = |candidate: Candidate<'_>| -> Option<Target> {
+        if matches!(&candidate, Candidate::Text { content, .. } if *content == label) {
+            seen += 1;
+        }
+        None
+    };
+    let _ = render(gallery).find(counting);
+    seen
+}
+
+#[test]
+fn skipping_takes_one_occurrence_off_the_month_and_restoring_puts_it_back() {
+    let mut gallery = open("calendar/skipping");
+    assert_shows(&gallery, &["Skip this one", "Restore all"]);
+    // June 2026 has five Tuesdays and the third is skipped. Three of the
+    // four Fridays are left.
+    assert_eq!(count(&gallery, "10:00 Review"), 4);
+    assert_eq!(count(&gallery, "15:00 Demo"), 3);
+
+    // With nothing selected there is nothing to skip, nor with a day or
+    // an entry that happens once.
+    step(&mut gallery, |ui| click(ui, "Skip this one"));
+    step(&mut gallery, |ui| click(ui, "25"));
+    step(&mut gallery, |ui| click(ui, "Skip this one"));
+    step(&mut gallery, |ui| click(ui, "14:00 Dentist"));
+    step(&mut gallery, |ui| click(ui, "Skip this one"));
+    assert_eq!(count(&gallery, "10:00 Review"), 4);
+    assert_eq!(count(&gallery, "15:00 Demo"), 3);
+    assert_shows(&gallery, &["14:00 Dentist"]);
+
+    step(&mut gallery, |ui| click(ui, "10:00 Review"));
+    step(&mut gallery, |ui| click(ui, "Skip this one"));
+    assert_eq!(count(&gallery, "10:00 Review"), 3);
+    assert_eq!(count(&gallery, "15:00 Demo"), 3, "the other series is left");
+
+    step(&mut gallery, |ui| click(ui, "Restore all"));
+    assert_eq!(count(&gallery, "10:00 Review"), 5);
+    assert_eq!(count(&gallery, "15:00 Demo"), 4);
 }
 
 #[test]

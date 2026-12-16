@@ -35,7 +35,12 @@ export async function handled(frame: Locator): Promise<string> {
   return (await frame.getAttribute("data-state")) ?? "";
 }
 
-/** What the frame looks like now. */
+/**
+ * What the frame looks like now. The "Live" badge fades out a while after
+ * the preview starts, so the picture waits until it has gone: two pictures
+ * of the same state are then the same.
+ */
 export async function picture(frame: Locator): Promise<string> {
+  await expect(frame.locator("[data-status]")).toHaveCSS("opacity", "0", { timeout: HANDLED_MS });
   return (await frame.screenshot()).toString("base64");
 }

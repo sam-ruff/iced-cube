@@ -9,6 +9,7 @@ const STORIES = [
   "calendar/create",
   "calendar/read-only",
   "calendar/repeating",
+  "calendar/skipping",
   "calendar/themed",
   "calendar/keyboard",
   "calendar/reminders",

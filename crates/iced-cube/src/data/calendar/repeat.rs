@@ -3,8 +3,8 @@
 //! The rules live in [`rules`], which has no GUI
 //! dependency. This module applies them to an [`Entry`].
 
-use jiff::Timestamp;
 use jiff::tz::TimeZone;
+use jiff::{SignedDuration, Timestamp};
 
 pub use super::rules::{Ends, Frequency, Instance, MAX_OCCURRENCES, MonthlyOn, Repeat};
 
@@ -22,14 +22,16 @@ fn occurrence(entry: &Entry, instance: Instance) -> Occurrence {
 }
 
 /// Occurrence `index` of `entry`, or `None` once the entry has stopped
-/// repeating or the date is out of range.
+/// repeating or the date is out of range. It is given whether or not the
+/// entry [skips](Entry::skip) it: ask [`Entry::skips`] to tell.
 pub fn nth(entry: &Entry, time_zone: &TimeZone, index: u32) -> Option<Occurrence> {
     rules::nth(entry.when(), entry.repeat_of(), time_zone, index)
         .map(|instance| occurrence(entry, instance))
 }
 
 /// The occurrences of `entry` that overlap the time from `from` up to
-/// `to`, earliest first. At most [`MAX_OCCURRENCES`] are returned.
+/// `to`, earliest first, without those it [skips](Entry::skip). At most
+/// [`MAX_OCCURRENCES`] are looked at.
 pub fn occurrences(
     entry: &Entry,
     time_zone: &TimeZone,
@@ -38,8 +40,18 @@ pub fn occurrences(
 ) -> Vec<Occurrence> {
     rules::occurrences(entry.when(), entry.repeat_of(), time_zone, from, to)
         .into_iter()
+        .filter(|instance| !entry.skips(instance.index))
         .map(|instance| occurrence(entry, instance))
         .collect()
+}
+
+/// The occurrence of `entry` that starts at `start`, unless the entry
+/// skips it. Its `index` is the number [`Entry::skip`] takes.
+pub fn occurrence_at(entry: &Entry, time_zone: &TimeZone, start: Timestamp) -> Option<Occurrence> {
+    let after = start.checked_add(SignedDuration::from_nanos(1)).ok()?;
+    occurrences(entry, time_zone, start, after)
+        .into_iter()
+        .find(|occurrence| occurrence.start == start)
 }
 
 #[cfg(test)]
@@ -259,6 +271,71 @@ mod tests {
             utc(2100, 1, 1, 0),
         );
         assert_eq!(found.len(), MAX_OCCURRENCES);
+    }
+
+    fn starts_in_november(entry: &Entry) -> Vec<Date> {
+        occurrences(
+            entry,
+            &TimeZone::UTC,
+            utc(2026, 11, 1, 0),
+            utc(2026, 12, 1, 0),
+        )
+        .iter()
+        .map(|occurrence| occurrence.start.to_zoned_datetime(TimeZone::UTC).date())
+        .collect()
+    }
+
+    #[test]
+    fn a_skipped_occurrence_is_left_out_and_the_rest_keep_their_numbers() {
+        let entry = timed(utc(2026, 11, 3, 9), Repeat::weekly()).skip(1);
+        assert_eq!(
+            starts_in_november(&entry),
+            vec![date(2026, 11, 3), date(2026, 11, 17), date(2026, 11, 24)]
+        );
+        let found = occurrences(
+            &entry,
+            &TimeZone::UTC,
+            utc(2026, 11, 1, 0),
+            utc(2026, 12, 1, 0),
+        );
+        let indices: Vec<u32> = found.iter().map(|occurrence| occurrence.index).collect();
+        assert_eq!(indices, vec![0, 2, 3]);
+    }
+
+    #[test]
+    fn a_skipped_occurrence_still_counts_towards_the_number_a_repeat_ends_after() {
+        let entry = timed(utc(2026, 11, 3, 9), Repeat::weekly().count(3)).skip(1);
+        assert_eq!(
+            starts_in_november(&entry),
+            vec![date(2026, 11, 3), date(2026, 11, 17)]
+        );
+    }
+
+    #[test]
+    fn the_first_occurrence_can_be_skipped() {
+        let entry = timed(utc(2026, 11, 3, 9), Repeat::weekly().count(2)).skip(0);
+        assert_eq!(starts_in_november(&entry), vec![date(2026, 11, 10)]);
+    }
+
+    #[test]
+    fn an_entry_that_does_not_repeat_ignores_a_skip() {
+        let start = utc(2026, 11, 3, 9);
+        let entry = Entry::new(EntryId(1), "Once", start, utc(2026, 11, 3, 10)).skip(0);
+        assert!(!entry.skips(0));
+        assert_eq!(starts_in_november(&entry), vec![date(2026, 11, 3)]);
+    }
+
+    #[test]
+    fn an_occurrence_is_found_by_a_start_that_is_not_skipped() {
+        let entry = timed(utc(2026, 11, 3, 9), Repeat::weekly()).skip(1);
+        let index = |start: Timestamp| {
+            occurrence_at(&entry, &TimeZone::UTC, start).map(|occurrence| occurrence.index)
+        };
+        assert_eq!(index(utc(2026, 11, 3, 9)), Some(0));
+        assert_eq!(index(utc(2026, 11, 10, 9)), None, "skipped");
+        assert_eq!(index(utc(2026, 11, 17, 9)), Some(2));
+        assert_eq!(index(utc(2026, 11, 17, 10)), None, "part way through");
+        assert_eq!(index(Timestamp::MAX), None);
     }
 
     #[test]

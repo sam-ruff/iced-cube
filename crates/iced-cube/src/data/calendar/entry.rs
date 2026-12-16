@@ -1,5 +1,7 @@
 //! Calendar entries and the collection that holds them.
 
+use std::collections::BTreeSet;
+
 use iced::Color;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
@@ -86,11 +88,14 @@ impl Emphasis {
     ];
 }
 
-/// An entry's icon and what it means.
+/// What few entries have: an icon with what it means, and occurrences
+/// left out.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
-struct Marker {
+struct Extras {
     glyph: Option<Glyph>,
     label: Option<String>,
+    /// Occurrences that do not happen, counted from the first as 0.
+    skipped: BTreeSet<u32>,
 }
 
 /// Something on the calendar: a meeting, a deadline, a holiday.
@@ -106,7 +111,7 @@ pub struct Entry {
     location: Option<String>,
     notes: Option<String>,
     /// Boxed, as most entries have none and events carry entries by value.
-    marker: Option<Box<Marker>>,
+    extras: Option<Box<Extras>>,
     emphasis: Emphasis,
     locked: bool,
     movable: bool,
@@ -145,7 +150,7 @@ impl Entry {
             repeat: None,
             location: None,
             notes: None,
-            marker: None,
+            extras: None,
             emphasis: Emphasis::Solid,
             locked: false,
             movable: true,
@@ -157,19 +162,19 @@ impl Entry {
     /// title in every view and never cut off, such as a mail icon for an
     /// unanswered invitation.
     pub fn icon(mut self, glyph: Glyph) -> Self {
-        self.marker.get_or_insert_default().glyph = Some(glyph);
+        self.extras.get_or_insert_default().glyph = Some(glyph);
         self
     }
 
     /// What the icon means, shown as a tooltip on it, such as "Team
     /// entry". Blank text clears it.
     pub fn icon_label(mut self, label: impl Into<String>) -> Self {
-        self.marker.get_or_insert_default().label = filled(label.into());
+        self.extras.get_or_insert_default().label = filled(label.into());
         self
     }
 
     pub fn icon_label_of(&self) -> Option<&str> {
-        self.marker.as_ref()?.label.as_deref()
+        self.extras.as_ref()?.label.as_deref()
     }
 
     pub fn emphasis(mut self, emphasis: Emphasis) -> Self {
@@ -245,15 +250,57 @@ impl Entry {
     }
 
     /// Makes the entry repeat. Every occurrence keeps the length of the
-    /// first.
-    pub fn repeat(mut self, repeat: Repeat) -> Self {
-        self.repeat = Some(repeat);
+    /// first. The occurrences it [skips](Entry::skip) are numbered by the
+    /// rule's steps, so they are forgotten when the frequency or the
+    /// interval changes, and kept when only its end or its day of the
+    /// month does.
+    pub fn repeat(self, repeat: Repeat) -> Self {
+        self.repeating(Some(repeat))
+    }
+
+    /// Leaves out occurrence `index` of a repeating entry, counting the
+    /// first as 0. Any number can be left out. One is not drawn and sets
+    /// off no trigger, and still counts towards a repeat that ends after
+    /// a number of occurrences. An entry that does not repeat keeps the
+    /// number and ignores it until it is given a repeat.
+    pub fn skip(mut self, index: u32) -> Self {
+        self.extras.get_or_insert_default().skipped.insert(index);
         self
     }
 
-    /// Sets or clears the repeat, for the entry form.
+    /// Replaces the occurrences left out with these, so an empty list
+    /// brings every one back. See [`skip`](Entry::skip).
+    pub fn skipping(mut self, indices: impl IntoIterator<Item = u32>) -> Self {
+        let skipped: BTreeSet<u32> = indices.into_iter().collect();
+        if skipped.is_empty() && self.skipped_of().is_empty() {
+            return self;
+        }
+        self.extras.get_or_insert_default().skipped = skipped;
+        self.without_empty_extras()
+    }
+
+    /// Sets or clears the repeat, for the entry form. The occurrences left
+    /// out are numbered by the rule's steps, so they are forgotten when a
+    /// rule gives way to one that steps differently or to none. An entry
+    /// that did not repeat keeps any it was given.
     pub(super) fn repeating(mut self, repeat: Option<Repeat>) -> Self {
+        let step = |repeat: Repeat| (repeat.frequency(), repeat.every());
+        let stepped = self
+            .repeat
+            .is_some_and(|was| Some(step(was)) != repeat.map(step));
         self.repeat = repeat;
+        if !stepped {
+            return self;
+        }
+        self.skipping([])
+    }
+
+    /// Two entries that differ only in holding nothing extra or an empty
+    /// box of extras would not be equal, so an empty box is dropped.
+    fn without_empty_extras(mut self) -> Self {
+        if self.extras.as_deref() == Some(&Extras::default()) {
+            self.extras = None;
+        }
         self
     }
 
@@ -307,6 +354,19 @@ impl Entry {
         self.repeat
     }
 
+    /// The occurrences left out with [`skip`](Entry::skip), counted from
+    /// the first as 0.
+    pub fn skipped_of(&self) -> &BTreeSet<u32> {
+        static NONE: BTreeSet<u32> = BTreeSet::new();
+        self.extras.as_ref().map_or(&NONE, |extras| &extras.skipped)
+    }
+
+    /// Whether occurrence `index` is left out. Never for an entry that
+    /// does not repeat.
+    pub fn skips(&self, index: u32) -> bool {
+        self.repeat.is_some() && self.skipped_of().contains(&index)
+    }
+
     pub fn location_of(&self) -> Option<&str> {
         self.location.as_deref()
     }
@@ -320,7 +380,7 @@ impl Entry {
     }
 
     pub fn icon_of(&self) -> Option<Glyph> {
-        self.marker.as_ref()?.glyph
+        self.extras.as_ref()?.glyph
     }
 
     pub fn emphasis_of(&self) -> Emphasis {
@@ -738,6 +798,56 @@ mod tests {
         assert!(entry.is_locked());
         assert_eq!(entry.icon_label("").icon_label_of(), None);
         assert_eq!(Emphasis::ALL.len(), 5);
+    }
+
+    #[test]
+    fn skipped_occurrences_default_to_none_and_can_be_added_or_replaced() {
+        let weekly = meeting(1, 3, 9).repeat(Repeat::weekly());
+        assert!(weekly.skipped_of().is_empty());
+        assert!(!weekly.skips(1));
+        let skipping = weekly.clone().skip(1).skip(3).skip(1);
+        assert_eq!(
+            skipping.skipped_of().iter().copied().collect::<Vec<_>>(),
+            vec![1, 3]
+        );
+        assert!(skipping.skips(1) && skipping.skips(3) && !skipping.skips(2));
+        assert_ne!(skipping, weekly);
+        let replaced = skipping.skipping([2]);
+        assert!(replaced.skips(2) && !replaced.skips(1));
+        assert_eq!(replaced.skipping([]), weekly);
+        assert_eq!(weekly.clone().skipping([]), weekly);
+
+        // An icon is kept when the last skip goes.
+        let marked = weekly.icon(crate::lucide!(Users));
+        let cleared = marked.clone().skip(1).skipping([]);
+        assert_eq!(cleared, marked);
+    }
+
+    #[test]
+    fn skips_last_while_the_repeat_steps_the_same_way() {
+        let skipping = meeting(1, 3, 9).repeat(Repeat::weekly()).skip(2);
+        let ended = skipping.clone().repeating(Some(Repeat::weekly().count(6)));
+        assert!(ended.skips(2));
+        let moved = skipping
+            .clone()
+            .rescheduled(When::timed(at(4, 9), at(4, 10)));
+        assert!(moved.skips(2));
+        let fortnightly = skipping
+            .clone()
+            .repeating(Some(Repeat::weekly().interval(2)));
+        assert!(fortnightly.skipped_of().is_empty());
+        let daily = skipping.clone().repeating(Some(Repeat::daily()));
+        assert!(daily.skipped_of().is_empty());
+        let once = skipping.clone().repeating(None);
+        assert!(once.skipped_of().is_empty());
+
+        // The public builder follows the same rule.
+        assert!(skipping.clone().repeat(Repeat::weekly().count(6)).skips(2));
+        assert!(skipping.repeat(Repeat::daily()).skipped_of().is_empty());
+        // A skip given before the repeat waits for it.
+        let early = meeting(1, 3, 9).skip(2);
+        assert!(!early.skips(2));
+        assert!(early.repeat(Repeat::weekly()).skips(2));
     }
 
     #[test]
