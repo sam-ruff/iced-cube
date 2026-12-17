@@ -23,7 +23,7 @@ env:
 jobs:
   build:
     name: Build and attach
-    runs-on: [self-hosted, sophie]
+    runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
       contents: write

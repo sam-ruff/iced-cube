@@ -163,4 +163,5 @@ These are generated at build time by `site/src/lib/markdown.ts` from the same so
 ## CI and releases
 
 - CI runs on self-hosted runners only. Never switch a job to a GitHub-hosted runner. Every job that can run on a pull request must keep the same-repository guard so forks never reach the runners.
+- Since 17 December 2026 every job runs on GitHub's runners (`ubuntu-latest`, `windows-latest`), at the owner's request, while the self-hosted pool is not picking jobs up. This is temporary. Put the self-hosted labels back when the pool returns: `[self-hosted, avx, large]` for `Rust (Linux)`, `[self-hosted, Windows, X64]` for Windows and `[self-hosted, sophie]` for the rest.
 - Releases are cut by semantic-release from `main` after CI passes, and publish to crates.io through trusted publishing. Do not bump versions by hand.

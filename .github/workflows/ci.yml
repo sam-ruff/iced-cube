@@ -21,7 +21,7 @@ jobs:
   rust:
     name: Rust (Linux)
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: [self-hosted, avx, large]
+    runs-on: ubuntu-latest
     timeout-minutes: 150
     env:
       # Line tables keep backtraces readable while making each test binary
@@ -65,7 +65,7 @@ jobs:
   icedwright:
     name: icedwright annotations
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: [self-hosted, sophie]
+    runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -88,7 +88,7 @@ jobs:
   site:
     name: Docs site
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: [self-hosted, sophie]
+    runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -137,7 +137,7 @@ jobs:
     name: Start release
     needs: [rust, icedwright, site]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: [self-hosted, sophie]
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       actions: write
@@ -156,7 +156,7 @@ jobs:
     name: Deploy docs site
     needs: [rust, icedwright, site]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: [self-hosted, sophie]
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       pages: write
