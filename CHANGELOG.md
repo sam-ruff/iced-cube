@@ -1,3 +1,9 @@
+## [0.0.28](https://github.com/sam-ruff/iced-cube/compare/v0.0.27...v0.0.28) (2026-12-17)
+
+### Features
+
+* **calendar:** let a repeating entry skip occurrences ([419c0fe](https://github.com/sam-ruff/iced-cube/commit/419c0fe5e925fe3748df7b4c815163202fdcfce5))
+
 ## [0.0.27](https://github.com/sam-ruff/iced-cube/compare/v0.0.26...v0.0.27) (2026-12-02)
 
 ### Features
